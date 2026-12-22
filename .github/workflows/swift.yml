@@ -1,0 +1,30 @@
+# The Swift SDK needs a Mac to be built. The tests of the example app run on a simulator, and leave pictures of what the
+# user sees.
+name: Swift SDK
+on:
+  push:
+    paths: ['swift/**', '.github/workflows/swift.yml']
+  pull_request:
+    paths: ['swift/**', '.github/workflows/swift.yml']
+permissions:
+  contents: read
+jobs:
+  iphone:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: The parts that need no phone
+        run: cd swift && swift test
+      - name: The example app and its tests on a simulator
+        run: |
+          mkdir -p /tmp/shots
+          cd swift/example
+          phone=$(xcrun simctl list devices available | grep -oE 'iPhone [0-9]+ \([0-9A-F-]{36}\)' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          TEST_RUNNER_SHOTS=/tmp/shots xcodebuild test -project Clinic.xcodeproj -scheme Clinic -destination "id=$phone" CODE_SIGNING_ALLOWED=NO | grep -vE '^    (cd|/Applications|export|builtin)' | tail -300
+          exit ${PIPESTATUS[0]}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: what-the-user-sees
+          path: /tmp/shots
