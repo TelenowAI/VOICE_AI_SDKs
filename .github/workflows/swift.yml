@@ -8,9 +8,13 @@ on:
     paths: ['swift/**', '.github/workflows/swift.yml']
 permissions:
   contents: read
+concurrency:
+  group: swift-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   iphone:
-    runs-on: macos-15
+    # Intel: there are not always enough of the newer ones.
+    runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
