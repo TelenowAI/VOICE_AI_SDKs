@@ -17,6 +17,7 @@ jobs:
       - name: The parts that need no phone
         run: cd swift && swift test
       - name: The example app and its tests on a simulator
+        if: '!cancelled()'
         run: |
           mkdir -p /tmp/shots
           cd swift/example

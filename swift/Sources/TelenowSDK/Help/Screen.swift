@@ -15,6 +15,9 @@
 // (`HelpOnCall.swift`), the ring (`AgentHelp.swift`).
 
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// A part of the app that scrolls.
 @MainActor
