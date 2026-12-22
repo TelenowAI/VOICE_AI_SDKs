@@ -199,6 +199,12 @@ export interface InitWebCallRequest {
    * `variables`.
    */
   firstResponse?: string;
+  /**
+   * The call is made in your mobile app, which shows the agent the screen the user is on
+   * (`<AgentHelp>` of `@telenow/react-native/help`). What the agent may do there is set with
+   * "Help in your mobile app" in its Publish settings.
+   */
+  appHelp?: boolean;
 }
 
 export interface ChatSendRequest {
@@ -365,6 +371,7 @@ export class Telenow {
         identifier: r.identifier,
         userId: r.userId,
         firstResponse: r.firstResponse,
+        appHelp: r.appHelp,
       }),
     /**
      * Place a **manual / softphone telephony call** (no AI in the loop). Telenow

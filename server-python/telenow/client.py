@@ -191,6 +191,7 @@ class Telenow:
         identifier: Optional[str] = None,
         user_id: Optional[str] = None,
         first_response: Optional[str] = None,
+        app_help: bool = False,
     ) -> Dict[str, Any]:
         """Init a browser/app voice session server-side (init-web-call).
 
@@ -206,6 +207,11 @@ class Telenow:
         when set (non-blank) the agent speaks it first instead of its saved
         opener, ideal for a personalized greeting (``"Hi {name}!"``). Variables
         resolve against ``variables``.
+
+        ``app_help=True``: the call is made in your mobile app, which shows the
+        agent the screen the user is on (``<AgentHelp>`` of
+        ``@telenow/react-native/help``). What the agent may do there is set with
+        "Help in your mobile app" in its Publish settings.
         """
         body: Dict[str, Any] = {"agentId": agent_id}
         if variables is not None:
@@ -216,6 +222,8 @@ class Telenow:
             body["userId"] = user_id
         if first_response is not None:
             body["firstResponse"] = first_response
+        if app_help:
+            body["appHelp"] = True
         return self._request("POST", "/api/sessions/init-web-call", body)
 
     def send_context(

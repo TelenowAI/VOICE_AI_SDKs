@@ -71,6 +71,21 @@ function utf8Encode(s: string): Uint8Array {
  */
 const CONTEXT_TOPIC = 'tn-context';
 
+/** The one for help on the screen (`./help`): `page_can`, `page`, `page_outcome` and `page_off`. */
+const SCREEN_TOPIC = 'tn-page';
+
+/**
+ * Help on the user's screen during a call: `<AgentHelp call={…}>` of `@telenow/react-native/help`. It is a part of its
+ * own, so an app that does not use it carries none of it.
+ */
+export interface CallHelp {
+  /** The server listens now, or again after the line was lost. */
+  listens(): void;
+  /** `page_may` or `page_act`. */
+  hear(message: { event: string; [name: string]: unknown }): void;
+  ended(): void;
+}
+
 export type CallState = 'idle' | 'connecting' | 'live' | 'reconnecting' | 'ended' | 'error';
 
 /**
@@ -158,6 +173,12 @@ export interface TelenowCallOptions {
   };
   baseUrl?: string;
   variables?: Record<string, string>;
+  /**
+   * The app has `<AgentHelp>` (`@telenow/react-native/help`), and the agent may help on its screens: as far as its
+   * owner allows it, in the agent's Publish settings under "Help in your mobile app". For a call this SDK starts with
+   * a `token`; when your backend starts it, it says so there (`appHelp: true`). Never on a public link (`publicSlug`).
+   */
+  appHelp?: boolean;
   uplinkEncoding?: 'pcm16' | 'mulaw';
   /**
    * Voice-processing toggles, applied to the native capture session.
@@ -204,6 +225,9 @@ export class TelenowCall {
    */
   private pendingContext: (Owed & { resolve: (d: ContextDelivery) => void })[] = [];
   private pendingActivity: (Owed & { resolve: (ms: number | null) => void })[] = [];
+  private help?: CallHelp;
+  /** The server's side is there, and hears what is said to it. */
+  private heard = false;
   /** The last request id given to a WebRTC note or ping. */
   private requestSeq = 0;
   /**
@@ -248,6 +272,7 @@ export class TelenowCall {
           this.onState?.('live');
         } else if (s === 'reconnecting') {
           // A reply to a frame sent on the dropped socket can no longer arrive.
+          this.heard = false;
           this.failPending('connection_lost');
           this.onState?.('reconnecting');
         } else if (s === 'connecting') {
@@ -310,8 +335,11 @@ export class TelenowCall {
       throw new Error('TelenowCall: WebRTC session missing livekitUrl/token');
     }
     let lk: any;
+    // The room itself is LiveKit's own client's; the React Native package has only what is native under it.
+    let client: any;
     try {
       lk = await import('@livekit/react-native');
+      client = await import('livekit-client');
     } catch (e: any) {
       throw new Error(
         'WebRTC transport requires @livekit/react-native (a native module). ' +
@@ -325,9 +353,10 @@ export class TelenowCall {
     }
     await lk.AudioSession.startAudioSession();
     this.lkAudio = lk.AudioSession;
-    const room = new lk.Room();
+    const { Room, RoomEvent } = client;
+    const room = new Room();
     this.lkRoom = room;
-    room.on(lk.RoomEvent.DataReceived, (payload: Uint8Array) => {
+    room.on(RoomEvent.DataReceived, (payload: Uint8Array) => {
       // Transcripts and the replies to notes and pings over the data channel — the same JSON the
       // WS path delivers, settling the same queue.
       let m: any;
@@ -337,13 +366,43 @@ export class TelenowCall {
         return;
       }
       if (m.event === 'transcript') this.onTranscript?.(String(m.role ?? ''), String(m.text ?? ''));
+      else if (m.event === 'page_may' || m.event === 'page_act') this.help?.hear(m);
       else this.settleReply(m);
     });
-    room.on(lk.RoomEvent.Disconnected, () => this.teardown());
+    // The agent speaks into the room only once the server's side is in it.
+    room.on(RoomEvent.TrackSubscribed, () => this.serverListens());
+    room.on(RoomEvent.Disconnected, () => this.teardown());
     await room.connect(sess.livekitUrl, sess.token);
     await room.localParticipant.setMicrophoneEnabled(true);
     // Remote agent audio plays through the native AudioSession automatically.
     this.onState?.('live');
+  }
+
+  private serverListens(): void {
+    this.heard = true;
+    this.help?.listens();
+  }
+
+  /** For `<AgentHelp>`. Gives back what takes it off again. */
+  attachHelp(help: CallHelp): () => void {
+    this.help?.ended();
+    this.help = help;
+    if (this.heard) help.listens();
+    return () => {
+      if (this.help === help) this.help = undefined;
+      help.ended();
+    };
+  }
+
+  /** For `<AgentHelp>`: about the screen, to the server. What cannot be sent now is lost. */
+  sendHelp(message: object): void {
+    if (this.lkRoom) {
+      Promise.resolve()
+        .then(() => this.lkRoom?.localParticipant.publishData(utf8Encode(JSON.stringify(message)), { reliable: true, topic: SCREEN_TOPIC }))
+        .catch(() => undefined);
+    } else {
+      this.socket?.send(JSON.stringify(message));
+    }
   }
 
   stop(): void {
@@ -445,6 +504,9 @@ export class TelenowCall {
     if (this.ended) return;
     this.ended = true;
     this.failPending('call_ended');
+    this.heard = false;
+    this.help?.ended();
+    this.help = undefined;
     this.micSub?.remove();
     this.micSub = undefined;
     this.errSub?.remove();
@@ -482,7 +544,7 @@ export class TelenowCall {
     const res = await fetch(url, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ variables: this.opts.variables ?? {} }),
+      body: JSON.stringify({ variables: this.opts.variables ?? {}, ...(this.opts.appHelp && !this.opts.publicSlug ? { appHelp: true } : {}) }),
     });
     const j = await res.json();
     if (!j.success) throw new Error(j.error ?? 'session init failed');
@@ -518,6 +580,10 @@ export class TelenowCall {
       this.socket?.send(JSON.stringify({ event: 'pong', t: m.t }));
     } else if (m.event === 'transcript') {
       this.onTranscript?.(String(m.role), String(m.text));
+    } else if (m.event === 'connected') {
+      this.serverListens();
+    } else if (m.event === 'page_may' || m.event === 'page_act') {
+      this.help?.hear(m);
     } else if (m.event === 'session_end') {
       this.stop();
     } else {

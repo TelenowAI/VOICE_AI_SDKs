@@ -13,6 +13,8 @@ This project adheres to [Semantic Versioning](https://semver.org).
   call-site change needed.)
 
 ### Added
+- **`init_web_call` takes `app_help`**: the call is made in your mobile app, and the agent
+  helps on its screens (`@telenow/react-native/help`).
 - **`create_call` now takes `queue`, `max_attempts`, `retry_backoff_secs`,
   `retry_on_no_answer`.** `queue=True` parks the dial in a managed per-agent queue
   drained at your org's concurrency instead of returning `429` on overflow. The
