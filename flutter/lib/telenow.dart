@@ -130,11 +130,13 @@ class Telenow implements HelpedCall {
       await _audio.invokeMethod('startPlayback', {'rate': 24000});
       await _audio.invokeMethod('startCapture', {'rate': options.uplinkEncoding == 'pcm16' ? 16000 : 8000});
     } catch (_) {
-      _stopped = true;
       _audio.invokeMethod('stop').ignore();
-      _state.add(CallState.error);
+      if (!_stopped) _state.add(CallState.error);
+      _stopped = true;
       rethrow;
     }
+    // The user may have hung up while they were asked for the microphone: it must not stay on.
+    if (_stopped) return _audio.invokeMethod('stop');
     _micSub = _mic.receiveBroadcastStream().listen((frame) {
       final bytes = frame as Uint8List;
       final shorts = Dsp.le16ToShorts(bytes);

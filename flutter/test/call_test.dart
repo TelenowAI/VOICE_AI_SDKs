@@ -132,4 +132,21 @@ void main() {
     final it = Telenow(TelenowCallOptions(baseUrl: server.base, token: 't'));
     await expectLater(it.start(), throwsA(isA<StateError>().having((e) => e.message, 'message', contains('Set it to WebSocket'))));
   });
+
+  test('★ a hang-up while the user is still asked for the microphone: it does not stay on', () async {
+    final yes = Completer<void>();
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('ai.telenow.sdk/audio'), (call) async {
+      sound.add(call.method);
+      if (call.method == 'startCapture') await yes.future;
+      return null;
+    });
+    final it = Telenow(TelenowCallOptions(sessionId: 's1', websocketUrl: server.url));
+    final started = it.start();
+    await until(() => sound.contains('startCapture'));
+    await it.stop();
+    sound.clear();
+    yes.complete();
+    await started;
+    expect([sound, server.lines.length], [['stop'], 0]);
+  });
 }

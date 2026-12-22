@@ -1,5 +1,5 @@
 // The microphone and the loudspeaker of one call. It moves samples (16 bit, one channel) and knows neither the server nor
-// who made it. The same file is in the Swift SDK, the React Native SDK and the Flutter package.
+// who made it. The same file is in the Swift SDK and in the Flutter package. It may be called from any thread.
 #if os(iOS)
 import AVFoundation
 import Foundation
@@ -15,6 +15,8 @@ final class Sound {
     private var hears: (([Int16]) -> Void)?
     private var rate = 8000
     private var watched: [NSObjectProtocol] = []
+    /// One at a time: the voice comes from the line, a stop from the user, a change from the phone.
+    private let one = NSRecursiveLock()
 
     /// Asks the user, once for ever. Without a yes the system gives silence, and the call would seem to work.
     static func mayListen(_ then: @escaping (Bool) -> Void) {
@@ -24,6 +26,8 @@ final class Sound {
     /// From now on the agent can be heard, and the user is, on a thread of its own. `playRate`: of all that `say` gets.
     /// `cleans`: the phone takes the agent's own voice out of what the microphone hears.
     func start(playRate: Double, listenRate: Int, cleans: Bool = true, hears: @escaping ([Int16]) -> Void) throws {
+        one.lock()
+        defer { one.unlock() }
         stop()
         self.hears = hears
         rate = listenRate
@@ -62,6 +66,8 @@ final class Sound {
     }
 
     private func goOn() {
+        one.lock()
+        defer { one.unlock() }
         guard hears != nil else { return }
         engine.inputNode.removeTap(onBus: 0)
         listen()
@@ -74,16 +80,18 @@ final class Sound {
         let format = engine.inputNode.outputFormat(forBus: 0)
         // No microphone at all, as in some simulators: the engine would stop the app.
         guard format.sampleRate > 0, format.channelCount > 0 else { return }
-        engine.inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
+        engine.inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self, rate, hears] buffer, _ in
             guard let self, !self.muted, let samples = buffer.floatChannelData?[0] else { return }
             let all = UnsafeBufferPointer(start: samples, count: Int(buffer.frameLength))
-            let heard = Sound.at(self.rate, all, from: format.sampleRate)
-            if !heard.isEmpty { self.hears?(heard) }
+            let heard = Sound.at(rate, all, from: format.sampleRate)
+            if !heard.isEmpty { hears?(heard) }
         }
     }
 
     /// `samples` have the rate that `start` was given.
     func say(_ samples: [Int16]) {
+        one.lock()
+        defer { one.unlock() }
         guard let spoken, !samples.isEmpty, let buffer = AVAudioPCMBuffer(pcmFormat: spoken, frameCapacity: AVAudioFrameCount(samples.count)),
               let to = buffer.floatChannelData?[0] else { return }
         buffer.frameLength = AVAudioFrameCount(samples.count)
@@ -93,12 +101,16 @@ final class Sound {
 
     /// The user interrupts: at once, and nothing more of it.
     func hush() {
+        one.lock()
+        defer { one.unlock() }
         guard spoken != nil else { return }
         player.stop()
         if engine.isRunning { player.play() }
     }
 
     func stop() {
+        one.lock()
+        defer { one.unlock() }
         guard spoken != nil else { return }
         watched.forEach(NotificationCenter.default.removeObserver)
         watched = []
