@@ -2,7 +2,6 @@
 // Faithful to the tested Swift/TS/Rust references.
 package ai.telenow.sdk
 
-import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -73,51 +72,5 @@ object Dsp {
             out[i] = (input[i0] * (1 - frac) + input[i1] * frac).roundToInt().toShort()
         }
         return out
-    }
-}
-
-enum class JitterAction { PLAY, UNDERRUN, OVERRUN }
-
-data class JitterDecision(val startAt: Double, val action: JitterAction, val bufferedSec: Double, val targetSec: Double)
-
-data class JitterOptions(
-    val minTargetSec: Double = 0.06,
-    val maxTargetSec: Double = 0.4,
-    val initialTargetSec: Double = 0.12,
-    val jitterGain: Double = 3.0,
-)
-
-/** Adaptive jitter buffer — port of the tested reference. */
-class AdaptiveJitterBuffer(private val o: JitterOptions = JitterOptions()) {
-    private var target = o.initialTargetSec
-    private var playCursor: Double? = null
-    private var prevArrival: Double? = null
-    private var jitterEst = 0.0
-
-    fun reset() { playCursor = null; prevArrival = null; jitterEst = 0.0 }
-    fun buffered(now: Double): Double = playCursor?.let { maxOf(0.0, it - now) } ?: 0.0
-    fun targetDepth(): Double = target
-
-    fun schedule(now: Double, frameDur: Double, arrival: Double): JitterDecision {
-        prevArrival?.let { prev ->
-            val inter = arrival - prev
-            val dev = abs(inter - frameDur)
-            jitterEst += (dev - jitterEst) / 16
-            val desired = minOf(o.maxTargetSec, maxOf(o.minTargetSec, o.minTargetSec + o.jitterGain * jitterEst))
-            target += (desired - target) * 0.1
-        }
-        prevArrival = arrival
-
-        val action: JitterAction
-        val startAt: Double
-        val pc = playCursor
-        when {
-            pc == null -> { action = JitterAction.PLAY; startAt = now + target }
-            pc < now -> { action = JitterAction.UNDERRUN; startAt = now + target }
-            pc - now > o.maxTargetSec -> { action = JitterAction.OVERRUN; startAt = now + target }
-            else -> { action = JitterAction.PLAY; startAt = pc }
-        }
-        playCursor = startAt + frameDur
-        return JitterDecision(startAt, action, startAt + frameDur - now, target)
     }
 }

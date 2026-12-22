@@ -1,31 +1,27 @@
-// ai.telenow.sdk — Android voice client, with auto-reconnect.
+// ai.telenow.sdk — Android voice client.
 //
-// AudioRecord (VOICE_COMMUNICATION → hardware AEC/NS/AGC) + AudioTrack do audio
-// I/O; native Kotlin DSP (Dsp.kt) handles codecs + the jitter buffer. The WS
-// reconnects with backoff on network drops; audio I/O keeps running across them.
-// Requires the Android SDK to compile. Add RECORD_AUDIO + request at runtime.
+// The session, the web socket and its return after a lost line, the transcript. The sound is in `Sound.kt`, the help on the
+// screen in `help/`.
 package ai.telenow.sdk
 
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioRecord
-import android.media.AudioTrack
-import android.media.MediaRecorder
-import android.media.audiofx.AcousticEchoCanceler
-import android.media.audiofx.AudioEffect
-import android.media.audiofx.AutomaticGainControl
-import android.media.audiofx.NoiseSuppressor
+import ai.telenow.sdk.help.HelpOnCall
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.util.Base64
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import org.json.JSONException
 import org.json.JSONObject
-import java.io.OutputStreamWriter
-import java.net.HttpURLConnection
-import java.net.URL
-import kotlin.concurrent.thread
+import java.io.IOException
+import java.util.concurrent.Executor
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 enum class CallState { IDLE, CONNECTING, LIVE, RECONNECTING, ENDED, ERROR }
 
@@ -43,10 +39,29 @@ data class TelenowCallOptions(
      */
     val sessionId: String? = null,
     val websocketUrl: String? = null,
+    /**
+     * The app has an `AgentHelp`, and the agent may help on its screens: as far as its owner allows it, in the agent's Publish
+     * settings under "Help in your mobile app". For a call this SDK starts with a `token`; when your backend starts it, it says
+     * so there (`appHelp: true`). Never on a public link (`publicSlug`).
+     */
+    val appHelp: Boolean = false,
 )
 
-private const val PLAYBACK_RATE = 24000
+/** Why a call could not begin. [message] is for you, not for the user. */
+class TelenowException(val reason: Reason, message: String) : Exception(message) {
+    enum class Reason {
+        /** The call was given no session, no token and no public link. */
+        NO_CREDENTIALS,
 
+        /** The server did not start the call, or was not reached. */
+        NO_SESSION,
+
+        /** The app may not use the microphone, or another one has it. */
+        NO_MICROPHONE,
+    }
+}
+
+/** How long to wait before each new try, up to about half a minute in all. */
 private class Reconnector(
     val maxAttempts: Int = 6,
     val baseMs: Double = 500.0,
@@ -64,240 +79,305 @@ private class Reconnector(
     }
 }
 
-class TelenowCall(private val options: TelenowCallOptions) {
+/** The web socket of a call; in a test, what stands in for it. */
+internal interface Line {
+    fun send(text: String)
+
+    /** Says this last, and hangs up. */
+    fun close(saying: String?)
+}
+
+/** Who hears a [Line]: each message, and `null` when it is lost. */
+internal typealias Ear = (String?) -> Unit
+
+private class Socket(http: OkHttpClient, url: String, ear: Ear) : Line {
+    private val socket = http.newWebSocket(
+        Request.Builder().url(url).build(),
+        object : WebSocketListener() {
+            override fun onMessage(webSocket: WebSocket, text: String) = ear(text)
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = ear(null)
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(1000, null)
+                ear(null)
+            }
+        },
+    )
+
+    // What is sent before the line stands waits for it.
+    override fun send(text: String) { socket.send(text) }
+    override fun close(saying: String?) {
+        if (saying == null) return socket.cancel()
+        socket.send(saying)
+        socket.close(1000, null)
+    }
+}
+
+/** All of the agent's voice is played at this rate. */
+private const val PLAYBACK_RATE = 24000
+
+private const val STOP = """{"event":"stop"}"""
+private val JSON = "application/json".toMediaType()
+
+/**
+ * One call. Its methods may be called from any thread; [onState], [onTranscript] and [onError] are called on the main one.
+ *
+ * The app asks the user for the microphone (`RECORD_AUDIO`) before [start].
+ */
+class TelenowCall internal constructor(
+    private val options: TelenowCallOptions,
+    private val sound: Sound?,
+    private val main: Executor,
+    connect: ((String, Ear) -> Line)?,
+) {
+    constructor(context: Context, options: TelenowCallOptions) :
+        this(options, Sound(context.applicationContext), Handler(Looper.getMainLooper()).let { main -> Executor { main.post(it) } }, null)
+
     var onState: ((CallState) -> Unit)? = null
     var onTranscript: ((role: String, text: String) -> Unit)? = null
 
-    private val http = OkHttpClient()
-    private var ws: WebSocket? = null
-    private val jitter = AdaptiveJitterBuffer()
+    /** Why the call could not begin; [onState] hears `ERROR` with it. */
+    var onError: ((TelenowException) -> Unit)? = null
+
+    /** The pings notice a line that is lost without a word, as when a phone leaves the Wi-Fi. */
+    private val http by lazy { OkHttpClient.Builder().pingInterval(5, TimeUnit.SECONDS).build() }
+    private val connect = connect ?: { url, ear -> Socket(http, url, ear) }
+
+    /** What the line says is dealt with in here, one after the other. Without a call it needs no thread. */
+    private val queue = ScheduledThreadPoolExecutor(1) { work -> Thread(work, "telenow-call").apply { isDaemon = true } }.apply {
+        setKeepAliveTime(5, TimeUnit.SECONDS)
+        allowCoreThreadTimeOut(true)
+        executeExistingDelayedTasksAfterShutdownPolicy = false
+    }
+
+    /** Only in the queue. */
     private val recon = Reconnector()
-    private var clock = 0.0
-    @Volatile private var recording = false
-    @Volatile private var muted = false
-    @Volatile private var stopped = false
-    @Volatile private var liveAnnounced = false
     private var sessionId = ""
     private var wsUrl = ""
-    private var record: AudioRecord? = null
-    /// Voice-processing effects bound to the record's session. Held so they can be
-    /// released with it — an AudioEffect outliving its AudioRecord leaks the
-    /// underlying hardware slot, and there are only a few per device.
-    private val effects = mutableListOf<AudioEffect>()
-    private var track: AudioTrack? = null
+    private var liveAnnounced = false
 
-    private val uplinkRate = if (options.uplinkEncoding == "pcm16") 16000 else 8000
+    /** This call has had a line before: the next one takes the same call up again. */
+    private var begun = false
+
+    /** From any thread, with [lock]. */
+    private val lock = Any()
+    private var line: Line? = null
+    private var stopped = true
+
+    /** Counts the calls: what is left of one that is over does not touch the next. */
+    private var turn = 0
+
+    /** The server hears what is said to it. */
+    private var heard = false
+
+    /** Only on the main thread. */
+    private var help: HelpOnCall? = null
+    private var maker: (() -> HelpOnCall)? = null
 
     fun start() {
-        stopped = false
-        recon.reset()
-        onState?.invoke(CallState.CONNECTING)
-        thread {
+        val turn = synchronized(lock) {
+            if (!stopped) return
+            stopped = false
+            ++turn
+        }
+        tell(CallState.CONNECTING)
+        queue.execute {
             try {
-                val info = initSession()
-                sessionId = info.first
-                wsUrl = info.second
-                startPlayback()
-                startCapture() // audio runs once; survives reconnects
+                val (id, url) = initSession()
+                if (!isOn(turn)) return@execute
+                startSound()
+                // The user may have hung up meanwhile: the microphone must not stay on.
+                if (!isOn(turn)) return@execute sound?.stop() ?: Unit
+                sessionId = id
+                wsUrl = url
+                begun = false
+                recon.reset()
                 openSocket()
-            } catch (e: Exception) {
-                onState?.invoke(CallState.ERROR)
+            } catch (why: TelenowException) {
+                sound?.stop()
+                if (!take(turn)) return@execute
+                main.execute { onError?.invoke(why) }
+                tell(CallState.ERROR)
             }
         }
     }
 
-    fun setMuted(m: Boolean) { muted = m }
+    /** The agent does not hear the user for now. */
+    fun setMuted(m: Boolean) { sound?.muted = m }
 
     fun stop() {
-        stopped = true
-        recording = false
-        try { ws?.close(1000, null) } catch (_: Exception) {}
-        // Released before the record they are attached to, per AudioEffect's contract.
-        effects.forEach { runCatching { it.release() } }; effects.clear()
-        record?.let { it.stop(); it.release() }; record = null
-        track?.let { it.stop(); it.release() }; track = null
-        onState?.invoke(CallState.ENDED)
+        if (!take(null)) return
+        // Without it the server would take this for a lost line, and wait for us.
+        hangUp(STOP)
+        main.execute {
+            help?.ended()
+            help = null
+        }
+        // Not here: it waits for its threads, and one of them may be the caller's.
+        queue.execute { if (isStopped) sound?.stop() }
+        tell(CallState.ENDED)
     }
 
     fun sendText(text: String) {
-        ws?.send(JSONObject(mapOf("event" to "text", "text" to text, "chat" to true)).toString())
+        send(JSONObject().put("event", "text").put("text", text).put("chat", true))
     }
 
+    // Help on the screen (`AgentHelp`), on the main thread
+
+    /** [make]: for each call anew. Gives back what takes it off again. */
+    internal fun attach(make: () -> HelpOnCall): () -> Unit {
+        help?.ended()
+        help = null
+        maker = make
+        listens()
+        return {
+            if (maker === make) {
+                maker = null
+                help?.ended()
+                help = null
+            }
+        }
+    }
+
+    private fun listens() {
+        if (!synchronized(lock) { heard }) return
+        if (help == null) help = maker?.invoke()
+        help?.listens()
+    }
+
+    /** About the screen, to the server. What cannot be sent now is lost. */
+    internal fun sendHelp(message: JSONObject) {
+        if (synchronized(lock) { heard }) send(message)
+    }
+
+    // The session
+
     private fun initSession(): Pair<String, String> {
-        if (options.sessionId != null && options.websocketUrl != null) {
-            return options.sessionId to options.websocketUrl
-        }
+        if (options.sessionId != null && options.websocketUrl != null) return options.sessionId to options.websocketUrl
         val base = options.baseUrl.trimEnd('/')
-        val urlStr: String
-        val headers: Map<String, String>
-        when {
-            options.publicSlug != null -> {
-                urlStr = "$base/api/public/widget/${options.publicSlug}/session"; headers = emptyMap()
-            }
-            options.token != null -> {
-                urlStr = "$base/api/sessions/init-web-call"; headers = mapOf("Authorization" to "Bearer ${options.token}")
-            }
-            else -> throw IllegalStateException("provide token or publicSlug")
+        val body = JSONObject().put("variables", JSONObject(options.variables ?: emptyMap<String, String>()))
+        val request = Request.Builder()
+        if (options.publicSlug != null) {
+            request.url("$base/api/public/widget/${options.publicSlug}/session")
+        } else if (options.token != null) {
+            request.url("$base/api/sessions/init-web-call").header("Authorization", "Bearer ${options.token}")
+            if (options.appHelp) body.put("appHelp", true)
+        } else {
+            throw TelenowException(TelenowException.Reason.NO_CREDENTIALS, "Give the call a sessionId and a websocketUrl, a token or a publicSlug.")
         }
-        val conn = URL(urlStr).openConnection() as HttpURLConnection
-        conn.requestMethod = "POST"
-        conn.setRequestProperty("Content-Type", "application/json")
-        headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
-        conn.doOutput = true
-        val body = JSONObject(mapOf("variables" to (options.variables ?: emptyMap<String, String>()))).toString()
-        OutputStreamWriter(conn.outputStream).use { it.write(body) }
-        val resp = conn.inputStream.bufferedReader().use { it.readText() }
-        val data = JSONObject(resp).getJSONObject("data")
+        fun no(why: String): Nothing = throw TelenowException(TelenowException.Reason.NO_SESSION, "The call could not be started: $why")
+        val answer = try {
+            val text = http.newCall(request.post(body.toString().toRequestBody(JSON)).build()).execute().use { it.body?.string() }
+            JSONObject(text ?: "")
+        } catch (why: IOException) {
+            no("the server was not reached (${why.message}).")
+        } catch (_: JSONException) {
+            no("the server gave no answer that can be read. Is baseUrl right?")
+        }
+        val data = answer.optJSONObject("data")
+        if (!answer.optBoolean("success") || data == null) no(answer.optString("error", "the server gave no reason."))
+        if (data.isNull("websocketUrl")) no("this agent is set to WebRTC, which this SDK cannot do yet. Set it to WebSocket in its settings.")
         return data.getString("sessionId") to data.getString("websocketUrl")
     }
 
+    private fun startSound() {
+        val sound = sound ?: return
+        val wide = options.uplinkEncoding == "pcm16"
+        try {
+            sound.play(PLAYBACK_RATE)
+            sound.listen(if (wide) 16000 else 8000) { pcm ->
+                val data = if (wide) pcm else Dsp.le16ToShorts(pcm).let { all -> ByteArray(all.size) { Dsp.linear16ToMulawByte(all[it]) } }
+                send(JSONObject().put("event", "media").put("data", Base64.encodeToString(data, Base64.NO_WRAP)))
+            }
+        } catch (why: NoMicrophone) {
+            throw TelenowException(TelenowException.Reason.NO_MICROPHONE, why.message ?: "")
+        }
+    }
+
+    // The line, and a new one when it is lost
+
     private fun openSocket() {
+        if (isStopped) return
         liveAnnounced = false
-        val req = Request.Builder().url(wsUrl).build()
-        ws = http.newWebSocket(req, object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) {
-                webSocket.send(JSONObject(mapOf("event" to "start", "sessionId" to sessionId)).toString())
-            }
-            override fun onMessage(webSocket: WebSocket, text: String) {
-                if (!liveAnnounced) {
-                    liveAnnounced = true
-                    recon.reset()
-                    onState?.invoke(CallState.LIVE)
-                }
-                handle(JSONObject(text))
-            }
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = handleDrop()
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = handleDrop()
-        })
+        lateinit var opened: Line
+        val new = connect(wsUrl) { text -> queue.execute { hear(opened, text) } }
+        opened = new
+        // The server ends a call when its line is lost, unless the app says that it comes back.
+        val start = JSONObject().put("event", "start").put("sessionId", sessionId).put("reconnectable", true)
+        if (begun) start.put("resume", true)
+        begun = true
+        // Before anyone else may speak on it.
+        new.send(start.toString())
+        synchronized(lock) { line = new }
+        if (isStopped) hangUp(STOP)
+    }
+
+    private fun hear(from: Line, text: String?) {
+        if (synchronized(lock) { stopped || line !== from }) return
+        if (text == null) return handleDrop()
+        if (!liveAnnounced) {
+            liveAnnounced = true
+            recon.reset()
+            tell(CallState.LIVE)
+        }
+        handle(try { JSONObject(text) } catch (_: JSONException) { return })
     }
 
     private fun handleDrop() {
-        if (stopped) return
-        val delay = recon.next(Math.random())
-        if (delay == null) {
-            onState?.invoke(CallState.ENDED)
-            return
+        hangUp(null)
+        val turn = synchronized(lock) { turn }
+        val delay = recon.next(Math.random()) ?: return stop()
+        tell(CallState.RECONNECTING)
+        queue.schedule({ if (isOn(turn)) openSocket() }, delay.toLong(), TimeUnit.MILLISECONDS)
+    }
+
+    private fun hangUp(last: String?) {
+        val was = synchronized(lock) {
+            heard = false
+            line.also { line = null }
         }
-        onState?.invoke(CallState.RECONNECTING)
-        thread {
-            Thread.sleep(delay.toLong())
-            if (!stopped) openSocket()
-        }
+        was?.close(last)
+    }
+
+    private fun send(message: JSONObject) {
+        synchronized(lock) { line }?.send(message.toString())
     }
 
     private fun handle(m: JSONObject) {
         when (m.optString("event")) {
             "media" -> {
-                val b64 = m.optString("data")
-                if (b64.isEmpty()) return
-                val bytes = Base64.decode(b64, Base64.DEFAULT)
-                val fmt = m.optString("format", "mulaw")
-                val rate = m.optInt("sampleRate", 8000)
-                val pcm = if (fmt == "mulaw") {
+                val bytes = try { Base64.decode(m.optString("data"), Base64.DEFAULT) } catch (_: IllegalArgumentException) { return }
+                if (bytes.isEmpty()) return
+                val pcm = if (m.optString("format", "mulaw") == "mulaw") {
                     ShortArray(bytes.size) { Dsp.mulawByteToPcm16(bytes[it].toInt() and 0xff) }
                 } else {
                     Dsp.le16ToShorts(bytes)
                 }
-                if (pcm.isEmpty()) return
-                jitter.schedule(clock, pcm.size.toDouble() / rate, clock).also { clock = maxOf(clock, it.startAt) }
-                val play = if (rate != PLAYBACK_RATE) Dsp.resample(pcm, rate, PLAYBACK_RATE) else pcm
-                track?.write(play, 0, play.size)
+                sound?.say(Dsp.shortsToLe16(Dsp.resample(pcm, m.optInt("sampleRate", 8000), PLAYBACK_RATE)))
             }
-            "clear" -> { // barge-in: drop queued agent audio immediately
-                track?.let { it.pause(); it.flush(); it.play() }
-                jitter.reset()
-                clock = 0.0
+            "clear" -> sound?.hush() // barge-in: drop queued agent audio immediately
+            "ping" -> send(JSONObject().put("event", "pong").put("t", m.opt("t")))
+            "transcript" -> main.execute { onTranscript?.invoke(m.optString("role"), m.optString("text")) }
+            "connected" -> {
+                synchronized(lock) { heard = line != null }
+                main.execute(::listens)
             }
-            "ping" -> ws?.send(JSONObject(mapOf("event" to "pong", "t" to m.opt("t"))).toString())
-            "transcript" -> onTranscript?.invoke(m.optString("role"), m.optString("text"))
+            "page_may", "page_act" -> main.execute { help?.hear(m) }
             "session_end" -> stop()
         }
     }
 
-    private fun startPlayback() {
-        val minBuf = AudioTrack.getMinBufferSize(PLAYBACK_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        track = AudioTrack.Builder()
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build(),
-            )
-            .setAudioFormat(
-                AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(PLAYBACK_RATE)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                    .build(),
-            )
-            .setBufferSizeInBytes(minBuf * 2)
-            .setTransferMode(AudioTrack.MODE_STREAM)
-            .build()
-        track?.play()
+    // Small things
+
+    private val isStopped get() = synchronized(lock) { stopped }
+
+    private fun isOn(turn: Int) = synchronized(lock) { !stopped && this.turn == turn }
+
+    /** Ends this call, or the one that is on. `false`: it was over already. */
+    private fun take(turn: Int?) = synchronized(lock) {
+        if (stopped || (turn != null && turn != this.turn)) return@synchronized false
+        stopped = true
+        true
     }
 
-    private fun startCapture() {
-        val frame = uplinkRate * 20 / 1000
-        val minBuf = AudioRecord.getMinBufferSize(uplinkRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        record = AudioRecord(
-            MediaRecorder.AudioSource.VOICE_COMMUNICATION,
-            uplinkRate,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-            maxOf(minBuf, frame * 2) * 2,
-        )
-        // If the mic failed to initialize (busy, permission race, unsupported
-        // config) the record is STATE_UNINITIALIZED. startRecording() would throw
-        // and read() would spin on a dead mic — surface ERROR instead of a silent
-        // dead call, skipping startRecording/thread.
-        if (record?.state != AudioRecord.STATE_INITIALIZED) {
-            record?.release()
-            record = null
-            onState?.invoke(CallState.ERROR)
-            return
-        }
-        // VOICE_COMMUNICATION asks the HAL for AEC/NS/AGC, but only as a HINT —
-        // whether they actually engage is device-dependent, and on the handsets
-        // where they silently do not, the agent's own TTS returns through the
-        // speaker, gets transcribed, and the agent interrupts itself. Attach the
-        // effects explicitly, exactly as the React Native module already does
-        // (sdk/react-native/.../TelenowAudioModule.kt).
-        //
-        // Effects are hardware-dependent: create() returns null where unsupported
-        // (notably emulators), in which case the VOICE_COMMUNICATION defaults are
-        // still whatever the platform provides.
-        record?.audioSessionId?.let { sid ->
-            if (AcousticEchoCanceler.isAvailable()) {
-                AcousticEchoCanceler.create(sid)?.also { it.enabled = true; effects.add(it) }
-            }
-            if (NoiseSuppressor.isAvailable()) {
-                NoiseSuppressor.create(sid)?.also { it.enabled = true; effects.add(it) }
-            }
-            if (AutomaticGainControl.isAvailable()) {
-                AutomaticGainControl.create(sid)?.also { it.enabled = true; effects.add(it) }
-            }
-        }
-        record?.startRecording()
-        recording = true
-        thread {
-            val buf = ShortArray(frame)
-            while (recording) {
-                val n = record?.read(buf, 0, frame) ?: 0
-                if (n <= 0 || muted) continue
-                val chunk = if (n == frame) buf else buf.copyOf(n)
-                val data = if (options.uplinkEncoding == "pcm16") {
-                    Dsp.shortsToLe16(chunk)
-                } else {
-                    ByteArray(chunk.size) { Dsp.linear16ToMulawByte(chunk[it]) }
-                }
-                // The server only accepts JSON media envelopes; a bare base64
-                // text frame is silently dropped by web_stream's parser.
-                ws?.send(
-                    JSONObject(
-                        mapOf("event" to "media", "data" to Base64.encodeToString(data, Base64.NO_WRAP)),
-                    ).toString(),
-                )
-            }
-        }
-    }
+    private fun tell(state: CallState) = main.execute { onState?.invoke(state) }
 }
