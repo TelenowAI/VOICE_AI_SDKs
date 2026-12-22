@@ -1,6 +1,7 @@
 // The help on the screen in the real app on a simulator: the agent's wishes come from a stand-in for the server, everything
 // else is as it is on a phone. `SHOTS`: a folder for pictures of what the user sees.
 
+import SwiftUI
 import UIKit
 import XCTest
 @testable import Clinic
@@ -42,7 +43,8 @@ final class HelpTests: XCTestCase {
     private func shot(_ name: String) {
         let picture = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
         if let folder = ProcessInfo.processInfo.environment["SHOTS"] { try? picture.pngData()?.write(to: URL(fileURLWithPath: "\(folder)/\(name).png")) }
-        print("----- \(name)\n\(page)")
+        print("----- \(name) on \(UIDevice.current.systemVersion)\n\(page)")
+        marks()
     }
 
     /// The name of the part whose line has these words in it.
@@ -163,5 +165,40 @@ final class HelpTests: XCTestCase {
         shot("7-stopped")
     }
 
+    /// ★ A window that the app has built itself in SwiftUI: what lies behind it is not for the user now.
+    func testCovered() async {
+        let page = UIHostingController(rootView: ZStack {
+            VStack {
+                AgentButton("Behind") {}.buttonStyle(.borderedProminent)
+                AgentButton("Plain behind") {}
+            }
+            Color.black.opacity(0.4).ignoresSafeArea()
+            VStack {
+                Spacer()
+                AgentButton("In front") {}.buttonStyle(.borderedProminent)
+                AgentButton("Plain in front") {}
+            }
+        })
+        page.modalPresentationStyle = .fullScreen
+        window.rootViewController!.present(page, animated: false)
+        await until("the window") { self.page.contains("button \"In front\"") }
+        shot("8-covered")
+        XCTAssertTrue(self.page.contains("button \"Plain in front\""), self.page)
+        XCTAssertFalse(self.page.lowercased().contains("behind"), self.page)
+        await page.dismissed()
+    }
+
+    /// What lies at the middle of each mark.
+    private func marks() {
+        for mark in find(Mark.self, in: window) {
+            let box = mark.convert(mark.bounds, to: nil), hit = window.hitTest(CGPoint(x: box.midX, y: box.midY), with: nil)
+            print("mark \(mark.what.map { "\($0)" }?.prefix(40) ?? "-") \(box) hit \(hit.map { "\(type(of: $0)) \($0.convert($0.bounds, to: nil))" } ?? "none") in \(mark.superview.map { "\(type(of: $0))" } ?? "")")
+        }
+    }
+
     private func find<T: UIView>(_ kind: T.Type, in view: UIView) -> [T] { (view as? T).map { [$0] } ?? view.subviews.flatMap { find(kind, in: $0) } }
+}
+
+private extension UIViewController {
+    func dismissed() async { await withCheckedContinuation { then in dismiss(animated: false) { then.resume() } } }
 }

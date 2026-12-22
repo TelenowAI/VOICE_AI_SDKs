@@ -39,7 +39,8 @@ final class CallTests: XCTestCase {
 
     func until(_ what: String, _ ok: () -> Bool) async {
         for _ in 0..<300 where !ok() { await pause(10) }
-        XCTAssertTrue(ok(), "never: \(what)")
+        let there = ok()
+        XCTAssertTrue(there, "never: \(what)")
     }
 
     func call() async throws -> TelenowCall {

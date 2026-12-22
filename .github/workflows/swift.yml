@@ -28,6 +28,13 @@ jobs:
           phone=$(xcrun simctl list devices available | grep -oE 'iPhone [0-9]+ \([0-9A-F-]{36}\)' | tail -1 | grep -oE '[0-9A-F-]{36}')
           TEST_RUNNER_SHOTS=/tmp/shots xcodebuild test -project Clinic.xcodeproj -scheme Clinic -destination "id=$phone" CODE_SIGNING_ALLOWED=NO | grep -vE '^    (cd|/Applications|export|builtin)' | tail -300
           exit ${PIPESTATUS[0]}
+      - name: Small pictures in the log
+        if: always()
+        run: |
+          for one in /tmp/shots/*.png; do
+            sips -Z 640 -s format jpeg -s formatOptions 45 "$one" --out /tmp/small.jpg > /dev/null
+            echo "picture $(basename "$one" .png) $(base64 -i /tmp/small.jpg | tr -d '\n')"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

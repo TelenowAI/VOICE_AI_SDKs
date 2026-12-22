@@ -421,7 +421,8 @@ final class Screen {
     }
 
     private func bringIntoView(_ part: Part) async {
-        for level in part.areas.indices.reversed() {
+        // Twice: a large title comes back as one scrolls up, and takes room again.
+        for level in part.areas.indices.reversed().flatMap({ [$0, $0] }) {
             guard let now = again(part.key), level < now.areas.count else { return }
             let area = now.areas[level], sideways = area.sideways
             let begins = sideways ? now.box.minX : now.box.minY, long = sideways ? now.box.width : now.box.height

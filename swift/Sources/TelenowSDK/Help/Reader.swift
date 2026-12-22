@@ -125,9 +125,21 @@ final class Reader {
             let point = CGPoint(x: free.minX + free.width * at, y: free.midY)
             guard let hit = window.hitTest(point, with: nil), !(hit is Ours) else { return true }
             if hit === view || hit.isDescendant(of: view) || view.isDescendant(of: hit) { return true }
+            if view is Mark, box.insetBy(dx: -12, dy: -12).contains(boxOf(hit)) || isBehind(hit, view) { return true }
             // Words take no touch, so what is found is often just what lies around them. A window of the app covers all.
             return (kind == .heading || kind == .message) && !boxOf(hit).insetBy(dx: -8, dy: -8).contains(window.bounds)
         }
+    }
+
+    /// SwiftUI draws a part in views of its own beside the mark. What is as large as the part is the part itself, and what was
+    /// drawn before the mark does not lie over it.
+    private func isBehind(_ one: UIView, _ other: UIView) -> Bool {
+        func way(_ view: UIView) -> [UIView] { Array(sequence(first: view, next: \.superview)).reversed() }
+        let its = way(one), others = way(other)
+        guard let at = zip(its, others).enumerated().first(where: { $1.0 !== $1.1 })?.offset, at > 0 else { return false }
+        let all = its[at - 1].subviews
+        guard let first = all.firstIndex(of: its[at]), let second = all.firstIndex(of: others[at]) else { return false }
+        return first < second
     }
 
     /// The app has said itself what is here (`SwiftUI.swift`).
@@ -515,7 +527,9 @@ private final class Scrolling: Area {
         let down = view.contentSize.height > inside.height + 1, side = view.contentSize.width > inside.width + 1
         guard view.isScrollEnabled, down || side else { return nil }
         self.view = view
-        self.box = box
+        // Bars lie over its edges.
+        let bars = view.adjustedContentInset
+        self.box = box.inset(by: UIEdgeInsets(top: max(0, bars.top), left: max(0, bars.left), bottom: max(0, bars.bottom), right: max(0, bars.right)))
         key = "list \(view.says.number)"
         sideways = !down
         // SwiftUI does not say it of its own lists.
