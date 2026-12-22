@@ -126,7 +126,7 @@ your own way, make an `AgentHelp` with `note = false` (Compose: `AgentHelpEffect
 
 ## More
 
-- Guide: [telenow.ai/docs/sdk-mobile](https://telenow.ai/docs/sdk-mobile)
+- Guide: [telenow.ai/docs/sdk-native](https://telenow.ai/docs/sdk-native)
 - What is new: [CHANGELOG.md](CHANGELOG.md)
 
 To build it: `./gradlew :assembleRelease :testDebugUnitTest :example:testDebugUnitTest`, with JDK 17 or later and Android's SDK 35.

@@ -31,16 +31,13 @@ and full call data when it ends. See [`server-node`](server-node/) /
 | `telenow` (py) | `server-python/` | PyPI | backend | ✅ 13 tests |
 | OpenAPI + generated clients | `openapi/` | (multi) | backend | ✅ spec |
 | `telenow-audio-core` | `audio-core/` | crates.io / native libs | client core | ✅ 11 tests |
-| `TelenowSDK` (swift) | `swift/` | SwiftPM / CocoaPods | client | ✅ builds + DSP verified |
-| `ai.telenow:sdk` | `android/` | Maven | client | 🟢 complete source |
-| `telenow` (flutter) | `flutter/` | pub.dev | client | 🟢 complete source |
+| `TelenowSDK` (swift) | `swift/` | SwiftPM / CocoaPods | client | ✅ tests pass (on Linux; the parts only an iPhone has are type-checked) |
+| `ai.telenow:sdk` | `android/` | Maven | client | ✅ builds + tests (simulated phone) |
+| `telenow` (flutter) | `flutter/` | pub.dev | client | ✅ tests pass |
 | `@telenow/react-native` | `react-native/` | npm | client | ✅ packaged (dist + podspec + gradle autolink; device smoke-test pending) |
 
-✅ = builds/tests in this repo today (Node, Rust, Python, and Swift toolchains
-were available). 🟢 = complete, idiomatic source — the DSP + jitter buffer are
-ported from the verified reference and the audio I/O is fully written — but the
-toolchain to compile it (Android SDK/NDK, Flutter, an RN app) isn't present here,
-so it compiles on its own platform rather than in this repo's CI.
+✅ = builds and passes its tests. The parts for phones (Swift, Android, Flutter, React Native) still have to be tried on real
+phones before a release: each has a small app for it in its `example/`.
 
 **Naming is final**: npm scope `@telenow`, PyPI `telenow`, crates.io
 `telenow-audio-core`, Swift `TelenowSDK` (public repo `TelenowAI/telenow-swift`),

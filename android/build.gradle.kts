@@ -62,7 +62,7 @@ publishing {
             pom {
                 name = "Telenow Android SDK"
                 description = "Voice calls with a Telenow agent in an Android app, and the agent's help on the screen."
-                url = "https://telenow.ai/docs/sdk-mobile"
+                url = "https://telenow.ai/docs/sdk-native"
                 licenses { license { name = "MIT"; url = "https://opensource.org/license/mit" } }
                 developers { developer { name = "Telenow"; url = "https://telenow.ai" } }
                 scm { url = "https://github.com/TelenowAI/VOICE_AI_SDKs" }

@@ -14,8 +14,8 @@ yet.** Publishing is irreversible (a version can't be reused), so always
 | `telenow-audio-core` | crates.io | ✅ tests pass |
 | `@telenow/react-native` | npm | ✅ packaged (dist build + podspec + gradle autolink); smoke-test in a real RN app before tagging stable |
 | `TelenowSDK` | SwiftPM | ✅ via git tag in its **own public repo** (Package.swift must be at the repo ROOT — see §8) · CocoaPods optional |
-| `ai.telenow:sdk` | Maven | ⚠️ build the Rust core to `.so` (cargo-ndk) + AAR first |
-| `telenow` (Flutter) | pub.dev | ⚠️ add the native plugin impl (`android/`,`ios/`) first |
+| `ai.telenow:sdk` | Maven | ✅ builds + tests on a simulated phone; needs the publishing setup in §7, and a try on a real phone (`android/example`) |
+| `telenow` (Flutter) | pub.dev | ✅ tests pass; try it on real phones first (`flutter/example`) |
 
 ## 1. One-time setup (accounts + ownership)
 | Registry | Need |
@@ -132,17 +132,17 @@ cargo publish
 ---
 
 ## 7. Maven — `ai.telenow:sdk` (Android)
-Prereq: build the Rust core for Android and assemble the AAR (see
-`android/README.md` — `cargo ndk` → `.so` in `jniLibs/`).
+The package is Kotlin only: `./gradlew :assembleRelease :testDebugUnitTest :example:testDebugUnitTest` builds and tests it.
 
 **Option A — Maven Central (public):**
 1. Register the `ai.telenow` namespace on the Sonatype **Central Portal** and
    verify the `telenow.ai` domain.
-2. Add signing + the publish repo to `android/build.gradle.kts` (GPG key in CI).
+2. Add signing + the publish repo to `android/build.gradle.kts` (GPG key in CI). Maven Central also wants a javadoc jar:
+   `withJavadocJar()` beside `withSourcesJar()`.
 3. Publish:
    ```bash
    cd sdk/android
-   ./gradlew publish               # uploads signed AAR + POM
+   ./gradlew :publish              # uploads signed AAR + POM
    ```
    Then release the staging repo in the Central Portal.
 
@@ -160,10 +160,10 @@ a git tag — but in a **dedicated public repo with `Package.swift` at the root*
 cd sdk/swift && swift build                      # sanity
 # one-time: create the public repo and push the swift package as its root
 git init /tmp/telenow-swift && cp -R . /tmp/telenow-swift && cd /tmp/telenow-swift
-git add -A && git commit -m "TelenowSDK v0.1.1"
+git add -A && git commit -m "TelenowSDK v0.2.0"
 git remote add origin git@github.com:TelenowAI/telenow-swift.git
 git push -u origin main
-git tag v0.1.1 && git push origin v0.1.1
+git tag v0.2.0 && git push origin v0.2.0
 ```
 Consumers then add `https://github.com/TelenowAI/telenow-swift` in Xcode
 (*File → Add Package Dependencies*) or in `Package.swift`.
@@ -178,8 +178,6 @@ pod trunk push TelenowSDK.podspec
 ---
 
 ## 9. pub.dev — `telenow` (Flutter)
-Prereq: add the native plugin implementations (`android/` Kotlin + `ios/` Swift)
-to the package — it currently ships `lib/` + `pubspec.yaml` only.
 ```bash
 cd sdk/flutter
 flutter pub publish --dry-run        # validates pubspec + plugin layout
@@ -230,6 +228,10 @@ Gate every job on `bash sdk/test-all.sh` passing first.
 - [ ] 2FA / signing / OIDC configured.
 
 ## 12. After ALL packages are live — ship the public docs
+The pages for Swift, Kotlin and Flutter (`sdk-native`) and the help on the screen in `sdk-mobile` tell people to install
+versions 0.2.0. Publish these first: `@telenow/react-native`, `@telenow/server` and `telenow` (PyPI) for `appHelp`,
+`TelenowSDK`, `ai.telenow:sdk`, `telenow` (pub.dev). Then let the frontend with these pages go live.
+
 The customer-facing SDK documentation lives on the **`feat/sdk-docs`** branch of
 `TelenowAI/voice-frontend` (new `/docs` section: sdk-overview, sdk-web,
 sdk-server, sdk-mobile + updated FAQ/api-overview answers). It is held back so

@@ -69,9 +69,9 @@ tn.webhooks.verify(rawBody, sigHeader, secret);            // inbound webhook
 ## Tier 4 — native, on device
 | SDK | Test |
 |---|---|
-| Swift | `cd sdk/swift && swift build`; add to an iOS app, grant mic, real call |
-| Android | `./gradlew` build + run on a device (RECORD_AUDIO) |
-| Flutter | `flutter run` in an app that depends on the plugin |
+| Swift | `cd sdk/swift && swift test`; then `swift/example` on an iPhone |
+| Android | `cd sdk/android && ./gradlew :testDebugUnitTest :example:testDebugUnitTest`; then `android/example` on a phone |
+| Flutter | `cd sdk/flutter && flutter test`; then `flutter/example` on a phone |
 | React Native | add `@telenow/react-native` to an RN app, `pod install` / gradle |
 
 (Native audio can't be tested headlessly — needs a real mic + device.)
