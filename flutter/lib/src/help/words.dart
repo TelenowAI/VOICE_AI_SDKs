@@ -29,3 +29,13 @@ String plain(String? text, [int longest = 80]) {
   final letters = line.runes;
   return letters.length > longest ? '${String.fromCharCodes(letters.take(longest - 1))}…' : line;
 }
+
+final _signs = RegExp(r'[^\p{L}\p{N}]', unicode: true);
+
+/// What a field says after the agent has written [wanted] into it, for the agent. `null`: it kept what it said [before], and
+/// what the user typed there is not told.
+String? taken(String before, String now, String wanted) {
+  String core(String text) => text.toLowerCase().replaceAll(_signs, '');
+  final asked = core(wanted);
+  return now == before && now != wanted && (asked.isEmpty || !core(now).contains(asked)) ? null : now;
+}

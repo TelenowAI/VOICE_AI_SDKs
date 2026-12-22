@@ -235,10 +235,7 @@ public final class TelenowCall {
         #if os(iOS)
         sound.stop()
         #endif
-        onMain {
-            self.help?.ended()
-            self.help = nil
-        }
+        onMain { self.help?.ended() }
         // Without it the server would take this for a lost line, and wait for us.
         hangUp(saying: "{\"event\":\"stop\"}")
         tell(.ended)
@@ -432,7 +429,7 @@ public final class TelenowCall {
             lock.lock()
             heard = true
             lock.unlock()
-            onMain { self.help?.listens() }
+            onMain { if self.isHeard { self.help?.listens() } }
         case "page_may", "page_act":
             onMain { self.help?.hear(m) }
         case "session_end":

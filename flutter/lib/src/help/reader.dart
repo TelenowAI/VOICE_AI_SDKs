@@ -170,10 +170,11 @@ class Reader {
         press: words?.tap ?? (taps ? press : null),
         fill: (text) async {
           if (readOnly || field == null) throw Refused('"${plain(label)}" cannot be written in. It may open something when it is pressed.');
+          final before = field.widget.controller.text;
           // As from the keyboard: through the app's own `inputFormatters` and `onChanged`.
           field.userUpdateTextEditingValue(TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length)), SelectionChangedCause.keyboard);
           await _until(() => false, 100);
-          return field.mounted ? field.widget.controller.text : text;
+          return field.mounted ? taken(before, field.widget.controller.text, text) : text;
         },
       );
       if (words?.wrong case final wrong?) yield Part(key: (node.id, 'wrong'), kind: Kind.message, label: wrong, box: Box(box.left, box.bottom - 1, box.width, 1), areas: areas);

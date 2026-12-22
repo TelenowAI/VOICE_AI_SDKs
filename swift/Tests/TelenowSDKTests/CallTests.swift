@@ -91,7 +91,8 @@ final class CallTests: XCTestCase {
 
     /// The owner does not allow it: nothing is read. Then the server ends the call, and a new one begins anew.
     func testNotAllowedAndAgain() async throws {
-        let app = FakeApp(), it = try await call()
+        var app: FakeApp! = FakeApp()
+        let it = try await call()
         var warned = ""
         _ = it.attach(HelpOnCall(Screen(app), send: it.sendHelp, onState: { _ in }, warn: { warned = $0 }))
         lines[0].says(#"{"event":"connected"}"#)
@@ -103,6 +104,16 @@ final class CallTests: XCTestCase {
         try await it.start()
         await until("a new call") { lines.count == 2 && !lines[1].heard.isEmpty }
         XCTAssertNil(lines[1].heard[0]["resume"])
+        lines[1].says(#"{"event":"connected"}"#)
+        await until("the help in the new call") { lines[1].events.contains("page_can") }
+        lines[1].says(#"{"event":"page_may","may":["show"]}"#)
+        await until("the list") { lines[1].events.contains("page") }
+
+        // The app lets go of its help while the call runs.
+        app = nil
+        lines[1].says(#"{"event":"page_act","n":1,"action":{"do":"show","id":"e1"}}"#)
+        await until("an answer all the same") { lines[1].events.contains("page_outcome") }
+        XCTAssertEqual(lines[1].heard.last?["ok"] as? Bool, false)
         it.stop()
     }
 

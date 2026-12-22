@@ -51,7 +51,8 @@ export class HelpOnCall implements CallHelp {
 
   /** The server listens now, or again after the line was lost: it may not have heard what was said before. */
   listens(): void {
-    if (this.over) return;
+    // After the end: the same call was started anew.
+    this.over = false;
     if (this.state === 'stopped') return this.send({ event: 'page_off' });
     this.ask(1);
   }

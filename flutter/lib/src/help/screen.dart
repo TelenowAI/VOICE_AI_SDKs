@@ -68,7 +68,7 @@ class Part {
   final void Function()? press;
 
   /// Takes it over and gives back what it says then, or refuses.
-  final Future<String> Function(String text)? fill;
+  final Future<String?> Function(String text)? fill;
 
   const Part({
     required this.key,
@@ -370,7 +370,7 @@ class Screen {
       return '${part.name} is ${on ? 'ticked' : 'not ticked'}.';
     }
     final now = await _still(part).fill!(text);
-    if (now.isEmpty && text.isNotEmpty) throw Refused('${part.name} did not take that. It may need another format.');
+    if (now == null || (now.isEmpty && text.isNotEmpty)) throw Refused('${part.name} did not take that. It may need another format.');
     // A date or a phone number may be written another way than it was said. That is fine, but the agent should know.
     return now == text ? '${part.name} is filled in.' : "${part.name} now says '${plain(now)}'.";
   }

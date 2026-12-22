@@ -136,6 +136,15 @@ final class HelpScreenTests: XCTestCase {
     }
 
     /// ★ It fills in and chooses, and says what the app made of it; a private one is shown, never filled.
+    /// A field that refuses a text keeps what the user typed there, and that is not told.
+    func testTaken() async {
+        XCTAssertNil(taken(before: "my own words", now: "my own words", wanted: "12"))
+        XCTAssertNil(taken(before: "my own words", now: "my own words", wanted: ""))
+        XCTAssertEqual(taken(before: "12345 67890", now: "12345 67890", wanted: "1234567890"), "12345 67890")
+        XCTAssertEqual(taken(before: "", now: "14 Feb", wanted: "2027-02-14"), "14 Feb")
+        XCTAssertEqual(taken(before: "a", now: "", wanted: ""), "")
+    }
+
     func testFills() async {
         var into: [String] = []
         app.parts = { [

@@ -22,7 +22,7 @@ import { HelpNote } from './AgentHelp.js';
 import { Here, LayerView, placeOf, usePart, type Says, type Seen } from './here.js';
 import { isPrivate } from './privateFields.js';
 import type { Area } from './screen.js';
-import { plain, Refused } from './words.js';
+import { plain, Refused, taken } from './words.js';
 
 /** What every part here takes beside React Native's own. */
 export interface AgentProps {
@@ -132,7 +132,7 @@ export function agentField<P>(Field: ComponentType<P>): Made<P> {
         // Many forms look at a field when it is left.
         (now.current.onEndEditing as ((event: object) => void) | undefined)?.(event);
         if (seen.current?.isFocused?.() !== true) (now.current.onBlur as ((event: object) => void) | undefined)?.(event);
-        return says();
+        return taken(before, says(), value);
       },
     }, seen);
     return createElement(Field as ComponentType<any>, { ...without(props), ref: seen, onChangeText: typed, ...(held !== undefined && props.value === undefined && { value: held }) });
@@ -343,11 +343,11 @@ export function AgentPart(props: AgentPartProps) {
   const common = { label: props.label, disabled: props.disabled, private: props.private };
   const holds = (): string => text(now.current.value);
   const needed = [...(all.required === true ? ['required'] : []), ...(props.private ? [] : [all.value ? 'filled' : 'empty'])];
-  const gives = (name: 'onFill' | 'onChoose') => async (value: string): Promise<string> => {
+  const gives = (name: 'onFill' | 'onChoose') => async (value: string): Promise<string | undefined> => {
     const before = holds();
     (now.current[name] as (value: string) => void)(value);
     await until(() => holds() === value || holds() !== before);
-    return holds();
+    return taken(before, holds(), value);
   };
   usePart(
     'onChoose' in props ? { ...common, kind: 'choice', state: needed, options: props.options, fill: gives('onChoose') }

@@ -51,7 +51,7 @@ struct Part {
     var areas: [Area] = []
     var press: (@MainActor () throws -> Void)?
     /// Takes it over and gives back what it says then, or refuses.
-    var fill: (@MainActor (String) async throws -> String)?
+    var fill: (@MainActor (String) async throws -> String?)?
 
     /// As the agent calls it.
     var name: String { "\"\(plain(label))\"" }
@@ -98,6 +98,16 @@ protocol AroundScreen: AnyObject {
     func ring(_ part: Part?)
 }
 
+private final class Gone: AroundScreen {
+    @MainActor static let it = Gone()
+    let screens: [AppScreen] = [], open: ((String) -> Void)? = nil, inFront = false, bottom: CGFloat = 0
+    func begins() {}
+    func ends() {}
+    func hideKeyboard() {}
+    func look() -> Seen { Seen(here: nil, parts: []) }
+    func ring(_ part: Part?) {}
+}
+
 /// More than this no agent needs at once, and every line is read again at every answer.
 private let most = 100
 private let mostOptions = 15
@@ -120,7 +130,9 @@ private func isIt(_ here: String?, _ screen: AppScreen) -> Bool { here.map { sam
 
 @MainActor
 final class Screen {
-    private unowned let app: AroundScreen
+    private weak var around: AroundScreen?
+    /// An app may let go of its `AgentHelp` during a call. Then there is nothing to be seen.
+    private var app: AroundScreen { around ?? Gone.it }
     private var names: [String: String] = [:]
     private var listed: [String: String] = [:]
     private var last = 0
@@ -132,7 +144,7 @@ final class Screen {
     /// One after the other: two answers at once would get into each other's way.
     private var busy: Task<Void, Never>?
 
-    init(_ app: AroundScreen) { self.app = app }
+    init(_ app: AroundScreen) { around = app }
 
     /// What this app can do, whatever the agent's owner allows.
     var can: [String] { helps.filter { $0 != "open" || (app.open != nil && !app.screens.isEmpty) } }
@@ -350,8 +362,9 @@ final class Screen {
             if (now == "on") != on { throw Refused("\(part.name) did not change.") }
             return "\(part.name) is \(on ? "ticked" : "not ticked")."
         }
-        let now = try await still(part).fill?(text) ?? ""
-        if now.isEmpty && !text.isEmpty { throw Refused("\(part.name) did not take that. It may need another format.") }
+        guard let now = try await still(part).fill?(text), text.isEmpty || !now.isEmpty else {
+            throw Refused("\(part.name) did not take that. It may need another format.")
+        }
         // A date or a phone number may be written another way than it was said. That is fine, but the agent should know.
         return now == text ? "\(part.name) is filled in." : "\(part.name) now says '\(plain(now))'."
     }

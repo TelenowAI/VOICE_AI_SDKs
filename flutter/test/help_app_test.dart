@@ -180,6 +180,18 @@ e15 button "Cancel"
     expect(find.byKey(const ValueKey('telenow-ring')), findsNothing);
   });
 
+  testWidgets('★ a field that refuses a text keeps what the user typed there, and that is not told', (t) async {
+    final call = FakeCall();
+    final own = TextEditingController(text: 'my own words');
+    final letters = TextInputFormatter.withFunction((old, now) => now.text.contains(RegExp(r'[0-9]')) ? old : now);
+    await t.pumpWidget(app(call, Scaffold(body: TextField(controller: own, inputFormatters: [letters], decoration: const InputDecoration(labelText: 'Code')))));
+    await t.on(call);
+    final said = await t.act(call, {'do': 'fill', 'fields': [{'id': t.named(call, 'Code'), 'text': '12'}]});
+    expect(said, 'NO: "Code" did not take that. It may need another format.');
+    expect(own.text, 'my own words');
+    await t.pump(const Duration(seconds: 9));
+  });
+
   testWidgets('★ the ring sits around its part, also while that is scrolled', (t) async {
     await t.pumpWidget(app(call, const Form1()));
     await t.on(call);

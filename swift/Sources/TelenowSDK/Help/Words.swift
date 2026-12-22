@@ -27,3 +27,11 @@ func plain(_ text: String?, _ longest: Int = 80) -> String {
 func has(_ text: String, _ pattern: String) -> Bool {
     text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
 }
+
+/// What a field says after the agent has written `wanted` into it, for the agent. `nil`: it kept what it said before, and
+/// what the user typed there is not told.
+func taken(before: String, now: String, wanted: String) -> String? {
+    func core(_ text: String) -> String { String(text.filter { $0.isLetter || $0.isNumber }).lowercased() }
+    let asked = core(wanted)
+    return now == before && now != wanted && (asked.isEmpty || !core(now).contains(asked)) ? nil : now
+}

@@ -50,7 +50,8 @@ final class HelpOnCall {
 
     /// The server listens now, or again after the line was lost: it may not have heard what was said before.
     func listens() {
-        if over { return }
+        // After the end: the same call was started anew.
+        over = false
         if state == .stopped { return send(["event": "page_off"]) }
         asking?.cancel()
         asking = Task { [weak self] in

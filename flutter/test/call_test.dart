@@ -100,6 +100,8 @@ void main() {
     await it.start();
     await until(() => server.lines.length == 3 && server.lines.last.isNotEmpty);
     expect(server.lines.last.first['resume'], null, reason: 'the next call begins anew');
+    server.sockets.last.add('{"event":"connected"}');
+    await until(() => help.heard.last == 'listens');
     server.sockets.last.add('{"event":"session_end"}');
     await until(() => states.last == CallState.ended);
   });

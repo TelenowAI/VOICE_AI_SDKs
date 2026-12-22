@@ -112,6 +112,19 @@ test('★ the agent’s actions go the way a user’s do: through the app’s ow
   await app.end();
 });
 
+test('★ a field that refuses a text keeps what the user typed there, and that is not told', async () => {
+  const app = await onCall([
+    h(TextInput, { key: 1, placeholder: 'Code', value: 'my own words', onChangeText() {} }),
+    h(AgentPart, { key: 2, label: 'Words', value: 'my own words', onFill() {} }),
+  ]);
+  for (const name of ['Code', 'Words']) {
+    const id = app.list().split('\n').find((line) => line.includes(`"${name}"`)).split(' ')[0];
+    assert.equal(await app.does({ do: 'fill', fields: [{ id, text: '12' }] }), `"${name}" did not take that. It may need another format.`);
+  }
+  assert.ok(!JSON.stringify(app.said).includes('my own'));
+  await app.end();
+});
+
 test('★ a window is all the agent sees while it is open, and it has its own Stop', async () => {
   let show;
   function App() {

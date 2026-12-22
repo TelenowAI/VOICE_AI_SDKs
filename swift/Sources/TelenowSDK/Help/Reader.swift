@@ -105,7 +105,7 @@ final class Reader {
     // MARK: - What is there
 
     private func add(_ kind: Kind, _ label: String, _ view: UIView, _ areas: [Area], at place: (() -> CGRect?)? = nil, state: [String] = [], options: [String]? = nil,
-                     isPrivate: Bool = false, isDisabled: Bool? = nil, press: (@MainActor () throws -> Void)? = nil, fill: (@MainActor (String) async throws -> String)? = nil) {
+                     isPrivate: Bool = false, isDisabled: Bool? = nil, press: (@MainActor () throws -> Void)? = nil, fill: (@MainActor (String) async throws -> String?)? = nil) {
         let place = place ?? { [weak view, weak window] in view.flatMap { $0.window === window && window != nil ? $0.convert($0.bounds, to: nil) : nil } }
         guard let box = place(), box.width > 1, box.height > 1, isInFront(view, box, areas, kind), view is Mark || !isMarked(box, kind) else { return }
         let off = isDisabled ?? (!view.isUserInteractionEnabled && kind != .heading && kind != .message)
@@ -187,12 +187,13 @@ final class Reader {
                     return field.text ?? ""
                 }
                 // As if the user had typed it. The app may refuse it, or write it itself in another way.
-                let all = NSRange(location: 0, length: (field.text ?? "").utf16.count)
+                let before = field.text ?? ""
+                let all = NSRange(location: 0, length: before.utf16.count)
                 if field.delegate?.textField?(field, shouldChangeCharactersIn: all, replacementString: text) ?? true { field.text = text }
                 field.sendActions(for: .editingChanged)
                 NotificationCenter.default.post(name: UITextField.textDidChangeNotification, object: field)
                 await pause(50)
-                return field.text ?? ""
+                return taken(before: before, now: field.text ?? "", wanted: text)
             })
     }
 
@@ -201,12 +202,13 @@ final class Reader {
         let own = isPrivate(obscured: field.isSecureTextEntry, hints: [field.textContentType?.rawValue ?? ""], names: [label, field.accessibilityIdentifier])
         add(.field, label, field, areas, state: own ? [] : [field.text.isEmpty ? "empty" : "filled"], isPrivate: own, fill: { [weak field] text in
             guard let field else { return "" }
-            let all = NSRange(location: 0, length: field.text.utf16.count)
+            let before = field.text ?? ""
+            let all = NSRange(location: 0, length: before.utf16.count)
             if field.delegate?.textView?(field, shouldChangeTextIn: all, replacementText: text) ?? true { field.text = text }
             field.delegate?.textViewDidChange?(field)
             NotificationCenter.default.post(name: UITextView.textDidChangeNotification, object: field)
             await pause(50)
-            return field.text
+            return taken(before: before, now: field.text ?? "", wanted: text)
         })
     }
 

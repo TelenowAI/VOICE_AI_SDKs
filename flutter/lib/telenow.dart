@@ -177,7 +177,6 @@ class Telenow implements HelpedCall {
     _stopped = true;
     _heard = false;
     _help?.ended();
-    _help = null;
     // Without it the server would take this for a lost line, and wait for us.
     _ws?.add('{"event":"stop"}');
     await _micSub?.cancel();

@@ -520,7 +520,6 @@ export class TelenowCall {
     this.failPending('call_ended');
     this.heard = false;
     this.help?.ended();
-    this.help = undefined;
     this.micSub?.remove();
     this.micSub = undefined;
     this.errSub?.remove();

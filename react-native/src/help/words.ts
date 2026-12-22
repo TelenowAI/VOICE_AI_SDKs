@@ -30,3 +30,14 @@ export function plain(text: string | null | undefined, longest = 80): string {
   const line = (text ?? '').replace(/\s+/g, ' ').replace(/["[\]]/g, "'").trim();
   return line.length > longest ? `${line.slice(0, longest - 1)}…` : line;
 }
+
+/**
+ * What a field says after the agent has written `wanted` into it, for the agent. Nothing: it kept what it said before, and
+ * what the user typed there is not told.
+ */
+export function taken(before: string, now: string, wanted: string): string | undefined {
+  // Without spaces and signs. (Not `\p{L}`: React Native's engine does not know it.)
+  const core = (text: string): string => text.toLowerCase().replace(/[\s!-/:-@[-`{-~]/g, '');
+  const asked = core(wanted);
+  return now === before && now !== wanted && (!asked || !core(now).includes(asked)) ? undefined : now;
+}

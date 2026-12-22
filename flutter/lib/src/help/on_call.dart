@@ -58,7 +58,8 @@ class HelpOnCall implements CallHelp {
   /// The server listens now, or again after the line was lost: it may not have heard what was said before.
   @override
   void listens() {
-    if (_over) return;
+    // After the end: the same call was started anew.
+    _over = false;
     if (state == HelpState.stopped) return _send({'event': 'page_off'});
     _ask(1);
   }

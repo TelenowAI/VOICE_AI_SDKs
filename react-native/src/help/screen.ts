@@ -62,7 +62,7 @@ export interface Part {
   measure(): Promise<Box | null>;
   press?(): void;
   /** Takes it over and gives back what it says then, or refuses. */
-  fill?(text: string): Promise<string>;
+  fill?(text: string): Promise<string | undefined>;
 }
 
 /** Another screen the agent may open. */
@@ -339,7 +339,7 @@ export class Screen {
       return `"${plain(part.label)}" is ${on ? 'ticked' : 'not ticked'}.`;
     }
     const now = await part.fill(text);
-    if (!now && text) throw new Refused(`"${plain(part.label)}" did not take that. It may need another format.`);
+    if (now === undefined || (!now && text)) throw new Refused(`"${plain(part.label)}" did not take that. It may need another format.`);
     // A date or a phone number may be written another way than it was said. That is fine, but the agent should know.
     return now === text ? `"${plain(part.label)}" is filled in.` : `"${plain(part.label)}" now says '${plain(now)}'.`;
   }
