@@ -100,6 +100,27 @@ test('★ after a lost line all is said again; the user’s Stop holds over it',
   assert.deepEqual(states, ['on', 'stopped', 'off']);
 });
 
+test('★ a lost line does not end the call: the app says that it comes back, and then that it is back', async () => {
+  const { call, ws } = await helped();
+  assert.deepEqual(ws.sent[0], { event: 'start', sessionId: 's1', reconnectable: true });
+  ws.onclose();
+  await soon(50);
+  const next = FakeWebSocket.last;
+  assert.deepEqual(next.sent[0], { event: 'start', sessionId: 's1', reconnectable: true, resume: true });
+  call.stop();
+  assert.deepEqual(next.sent.at(-1), { event: 'stop' }, 'a hang-up is no lost line: the server does not wait');
+  // The next call begins anew.
+  await call.start();
+  await soon(5);
+  assert.equal(FakeWebSocket.last.sent[0].resume, undefined);
+  call.stop();
+  const own = new TelenowCall({ session: { sessionId: 'm', websocketUrl: 'wss://x', callMode: 'manual' } });
+  await own.start();
+  await soon(5);
+  assert.deepEqual(FakeWebSocket.last.sent[0], { event: 'start', sessionId: 'm' }, 'a person’s own call ends as before');
+  own.stop();
+});
+
 test('one that comes when the call is already on; taken off, it is silent', async () => {
   const { call, off, ws } = await helped();
   off();

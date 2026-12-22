@@ -117,7 +117,8 @@ Test on a real device, or switch to `halfDuplex`.
 - **Barge-in** — interrupting the agent flushes queued audio instantly
   (native `clearPlayback`).
 - **Reconnect** — drops retry with exponential backoff while audio keeps
-  running; `reconnecting` → `live`.
+  running; `reconnecting` → `live`. The same call goes on when the line is back
+  within 20 seconds, with all that was said (0.2 or later).
 - **Latency pings** — answered automatically so dashboard analytics show real
   round-trip times.
 
@@ -176,6 +177,9 @@ function Seen({ route, children }) {
 With `login: true` the agent knows that the user has to log in first, and says so. `screenLayout` needs React
 Navigation 7; with another navigation, put `<AgentScreen name active>` around each screen yourself. A navigator that
 only holds other navigators needs none.
+
+To see it work first: [`example/`](https://github.com/TelenowAI/VOICE_AI_SDKs/tree/main/react-native/example) is a small
+clinic app for your own phone, with a list of what to try.
 
 ### What the user sees
 

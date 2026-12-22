@@ -62,7 +62,7 @@ async function liveCall() {
   return { call, ws };
 }
 
-const frames = (ws) => ws.sent.map((d) => JSON.parse(d)).filter((m) => m.event !== 'start' && m.event !== 'media');
+const frames = (ws) => ws.sent.map((d) => JSON.parse(d)).filter((m) => !/^(start|stop|media)$/.test(m.event));
 
 test('sendContext sends the exact frame and resolves with the delivery', async () => {
   const { call, ws } = await liveCall();

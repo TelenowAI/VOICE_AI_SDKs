@@ -166,6 +166,8 @@ export interface TelenowCallOptions {
   session?: {
     sessionId: string;
     websocketUrl?: string;
+    /** `manual`: a person talks here, not an agent (`calls.createManual`). */
+    callMode?: string;
     transport?: 'websocket' | 'webrtc';
     livekitUrl?: string;
     token?: string;
@@ -228,6 +230,8 @@ export class TelenowCall {
   private help?: CallHelp;
   /** The server's side is there, and hears what is said to it. */
   private heard = false;
+  /** This call has had a line before: the next one takes the same call up again. */
+  private begun = false;
   /** The last request id given to a WebRTC note or ping. */
   private requestSeq = 0;
   /**
@@ -247,6 +251,7 @@ export class TelenowCall {
 
   async start(): Promise<void> {
     this.ended = false;
+    this.begun = false;
     this.onState?.('connecting');
     const sess = await this.initSession();
     // Transport is chosen by the agent's config. WebRTC connects via LiveKit;
@@ -261,7 +266,14 @@ export class TelenowCall {
 
     this.socket = new ReconnectingSocket({
       url: websocketUrl,
-      hello: () => JSON.stringify({ event: 'start', sessionId }),
+      // The server ends a call when its line is lost, unless the app says that it comes back. A person's own call is
+      // not kept: the other side would hear nothing meanwhile.
+      hello: () => {
+        const again = this.begun;
+        this.begun = true;
+        const keeps = sess.callMode !== 'manual';
+        return JSON.stringify({ event: 'start', sessionId, ...(keeps && { reconnectable: true }), ...(keeps && again && { resume: true }) });
+      },
       onMessage: (data) => this.handle(data),
       policy: this.opts.reconnect,
       WebSocketImpl: WebSocket, // RN global
@@ -406,6 +418,8 @@ export class TelenowCall {
   }
 
   stop(): void {
+    // Without it the server would take this for a lost line, and wait for us.
+    this.socket?.send('{"event":"stop"}');
     if (this.socket) this.socket.close(); // → onState('closed') → teardown
     else this.teardown();
   }
@@ -533,7 +547,7 @@ export class TelenowCall {
     this.onState?.('ended');
   }
 
-  private async initSession(): Promise<{ sessionId: string; websocketUrl: string }> {
+  private async initSession(): Promise<{ sessionId: string; websocketUrl: string; callMode?: string }> {
     if (this.opts.session) return this.opts.session;
     const base = (this.opts.baseUrl ?? '').replace(/\/+$/, '');
     const url = this.opts.publicSlug
