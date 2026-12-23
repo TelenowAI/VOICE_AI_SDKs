@@ -59,7 +59,14 @@ void main() => runZoned(_tests, zoneSpecification: ZoneSpecification(print: (_, 
     }));
 
 void _tests() {
-  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  final flutter = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  // On a simulator Flutter describes the screen from its first picture on, and the test must not take that for a rest of ours.
+  setUpAll(() async {
+    for (var i = 0; Platform.isIOS && i < 50 && !flutter.platformDispatcher.semanticsEnabled; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  });
 
   testWidgets('two calls with sound, and the help on the screen', (t) async {
     final agent = await Agent.begin();
@@ -80,6 +87,7 @@ void _tests() {
 
     await t.pumpWidget(const Clinic());
     debugPrint('the app is there');
+    final described = flutter.debugOutstandingSemanticsHandles;
     for (var call = 1; call <= 2; call++) {
       await until('the button', () => t.any(find.text('Talk to us')));
       await t.tap(find.text('Talk to us'));
@@ -111,6 +119,7 @@ void _tests() {
         await until('the stop', () => agent.all('stop').isNotEmpty);
       }
       await until('the end', () => t.any(find.text('ended')));
+      expect(flutter.debugOutstandingSemanticsHandles, described, reason: 'the help has let go of the screen');
       final heard = agent.all('media').length;
       await t.pump(const Duration(milliseconds: 500));
       expect(agent.all('media').length, heard, reason: 'the microphone is off after the call');

@@ -43,35 +43,39 @@ jobs:
           phone=$(xcrun simctl list devices available | grep -oE 'iPhone [0-9]+ \([0-9A-F-]{36}\)' | tail -1 | grep -oE '[0-9A-F-]{36}')
           echo "phone=$phone" >> "$GITHUB_ENV"
           xcrun simctl boot "$phone" && xcrun simctl bootstatus "$phone" -b > /dev/null
-      - name: Two calls
-        timeout-minutes: 10
+      - name: Two calls, three times
+        timeout-minutes: 15
         run: |
           cd flutter/example/build/ios/iphonesimulator
           app=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' Runner.app/Info.plist)
           xcrun simctl install "$phone" Runner.app
           xcrun simctl privacy "$phone" grant microphone "$app"
-          xcrun simctl launch --console "$phone" "$app" > /tmp/said.txt 2>&1 &
-          console=$!
-          until=$((SECONDS + 300))
-          while [ $SECONDS -lt $until ] && kill -0 $console 2> /dev/null && ! grep -qE 'All tests passed|Some tests failed' /tmp/said.txt; do sleep 1; done
-          pid=$(grep -oE "^$app: [0-9]+" /tmp/said.txt | grep -oE '[0-9]+$') || true
-          echo "pid=$pid" >> "$GITHUB_ENV"
-          cat /tmp/said.txt
-          kill -0 $console 2> /dev/null || echo 'The app is gone.'
-          grep -q 'All tests passed' /tmp/said.txt
+          for time in 1 2 3; do
+            echo "== $time"
+            xcrun simctl launch --console "$phone" "$app" > /tmp/said.txt 2>&1 &
+            console=$!
+            until=$((SECONDS + 150))
+            while [ $SECONDS -lt $until ] && kill -0 $console 2> /dev/null && ! grep -qE 'All tests passed|Some tests failed' /tmp/said.txt; do sleep 1; done
+            kill -0 $console 2> /dev/null || echo 'The app is gone.'
+            cat /tmp/said.txt
+            grep -q 'All tests passed' /tmp/said.txt
+            xcrun simctl terminate "$phone" "$app"
+          done
       - name: Why it did not work
         if: failure()
         run: |
-          if kill -0 "$pid" 2> /dev/null; then
+          pid=$(pgrep -f Runner.app/Runner | head -1) || true
+          if [ -n "$pid" ]; then
             xcrun simctl io "$phone" screenshot /tmp/screen.png && sips -Z 360 -s format jpeg -s formatOptions 50 /tmp/screen.png --out /tmp/screen.jpg > /dev/null
             echo "picture screen $(base64 -i /tmp/screen.jpg | tr -d '\n')"
             sample "$pid" 2 -file /tmp/sample.txt > /dev/null && head -120 /tmp/sample.txt
           fi
-          /usr/libexec/PlistBuddy -c Print flutter/example/build/ios/iphonesimulator/Runner.app/Info.plist | grep -iE 'usage|scene|minimum' || true
-          xcrun simctl spawn "$phone" log show --last 6m --style compact --predicate "processID == ${pid:-0} OR ((eventMessage CONTAINS 'clinic' OR eventMessage CONTAINS '[${pid:-0}]') AND (process IN {'runningboardd', 'SpringBoard', 'tccd', 'launchd_sim', 'ReportCrash'}))" > /tmp/log.txt || true
-          grep -iE 'terminat|exit|kill|crash|exception|assert|fatal|TCC|microphone|audio' /tmp/log.txt | cut -c1-500 | tail -90
+          echo '-- the system'
+          xcrun simctl spawn "$phone" log show --last 6m --style compact --predicate "process IN {'runningboardd', 'SpringBoard', 'tccd', 'launchd_sim', 'installcoordinationd'} AND eventMessage CONTAINS 'com.example.clinic'" 2> /dev/null | grep -iE 'terminat|exit|kill|crash|signal|denied|refus' | cut -c1-600 | tail -30 || true
+          echo '-- the app'
+          xcrun simctl spawn "$phone" log show --last 6m --style compact --predicate "process == 'Runner'" 2> /dev/null | grep -E ' (E|F) |xception|ssert|atal|flutter:' | cut -c1-400 | tail -60 || true
           sleep 45
-          ls -la ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports || true
+          ls ~/Library/Logs/DiagnosticReports || true
           for one in ~/Library/Logs/DiagnosticReports/*Runner*; do
             if [ -e "$one" ]; then head -c 9000 "$one"; fi
           done
