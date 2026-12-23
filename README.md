@@ -31,7 +31,7 @@ and full call data when it ends. See [`server-node`](server-node/) /
 | `telenow` (py) | `server-python/` | PyPI | backend | ✅ 13 tests |
 | OpenAPI + generated clients | `openapi/` | (multi) | backend | ✅ spec |
 | `telenow-audio-core` | `audio-core/` | crates.io / native libs | client core | ✅ 11 tests |
-| `TelenowSDK` (swift) | `swift/` | SwiftPM / CocoaPods | client | ✅ tests pass (on Linux; the parts only an iPhone has are type-checked) |
+| `TelenowSDK` (swift) | `swift/` | SwiftPM / CocoaPods | client | ✅ tests pass (also on a simulated iPhone, `.github/workflows/swift.yml`) |
 | `ai.telenow:sdk` | `android/` | Maven | client | ✅ builds + tests (simulated phone) |
 | `telenow` (flutter) | `flutter/` | pub.dev | client | ✅ tests pass |
 | `@telenow/react-native` | `react-native/` | npm | client | ✅ packaged (dist + podspec + gradle autolink; device smoke-test pending) |
