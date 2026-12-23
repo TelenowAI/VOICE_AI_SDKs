@@ -1,0 +1,73 @@
+# The iPhone part of the React Native package needs a Mac to be built. The example app makes two calls with sound on a
+# simulator, with a stand-in for the server (`react-native/example/check.mjs`).
+name: React Native on iPhone
+on:
+  push:
+    paths: ['react-native/**', '.github/workflows/react-native.yml']
+  pull_request:
+    paths: ['react-native/**', '.github/workflows/react-native.yml']
+permissions:
+  contents: read
+concurrency:
+  group: react-native-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  iphone:
+    # Intel: there are not always enough of the newer ones.
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The app, as the README says
+        run: |
+          (cd client-web && npm ci && npm run build)
+          (cd react-native && npm ci && npm run build && npm pack --pack-destination "$RUNNER_TEMP")
+          cd "$RUNNER_TEMP"
+          npx --yes @react-native-community/cli init Clinic --install-pods false --skip-git-init
+          cd Clinic
+          npm install @telenow/client "$RUNNER_TEMP"/telenow-react-native-*.tgz
+          cp "$GITHUB_WORKSPACE/react-native/example/App.tsx" App.tsx
+          # Nobody is there to press "Talk to us".
+          python3 - <<'PY'
+          text = open('App.tsx').read()
+          here = '  // What the user sees may be another screen'
+          assert here in text
+          press = "  useEffect(() => { const later = call ? undefined : setTimeout(start, 1500); return () => clearTimeout(later); }, [call]);\n"
+          open('App.tsx', 'w').write(text.replace(here, press + here))
+          PY
+          /usr/libexec/PlistBuddy -c 'Add :NSMicrophoneUsageDescription string To talk with the clinic.' ios/Clinic/Info.plist
+          cd ios && pod install
+      - name: Build it
+        run: |
+          cd "$RUNNER_TEMP/Clinic/ios"
+          xcodebuild -workspace Clinic.xcworkspace -scheme Clinic -configuration Release -sdk iphonesimulator -derivedDataPath build ARCHS=x86_64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/build.txt" 2>&1 || {
+            grep -nE 'error:|BUILD FAILED|TelenowAudio' "$RUNNER_TEMP/build.txt" | cut -c1-400 | tail -60; exit 1; }
+          grep -E 'Telenow.*warning:' "$RUNNER_TEMP/build.txt" | sort -u || true
+      - name: Two calls on a simulator
+        run: |
+          cd "$RUNNER_TEMP/Clinic"
+          mkdir -p /tmp/shots
+          app=$(find ios/build/Build/Products -name Clinic.app | head -1)
+          phone=$(xcrun simctl list devices available | grep -oE 'iPhone [0-9]+ \([0-9A-F-]{36}\)' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$phone" && xcrun simctl bootstatus "$phone" -b > /dev/null
+          xcrun simctl install "$phone" "$app"
+          xcrun simctl privacy "$phone" grant microphone org.reactjs.native.example.Clinic
+          node "$GITHUB_WORKSPACE/react-native/example/check.mjs" /tmp/shots &
+          check=$!
+          sleep 2
+          xcrun simctl launch "$phone" org.reactjs.native.example.Clinic
+          wait $check
+      - name: Why the app stopped
+        if: failure()
+        run: |
+          for one in ~/Library/Logs/DiagnosticReports/*Clinic*; do
+            [ -e "$one" ] && head -c 6000 "$one"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: what-the-user-sees
+          path: /tmp/shots

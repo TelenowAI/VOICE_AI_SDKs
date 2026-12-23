@@ -1,0 +1,53 @@
+# The iPhone part of the Flutter package needs a Mac to be built. The example app makes two calls with sound on a simulator,
+# with a stand-in for the server.
+name: Flutter on iPhone
+on:
+  push:
+    paths: ['flutter/**', '.github/workflows/flutter.yml']
+  pull_request:
+    paths: ['flutter/**', '.github/workflows/flutter.yml']
+permissions:
+  contents: read
+concurrency:
+  group: flutter-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  iphone:
+    # Intel: there are not always enough of the newer ones.
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # Flutter takes a package's iPhone part in one of these two ways, as the app has it.
+        with: [cocoapods, swift-package-manager]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Flutter
+        run: |
+          git clone -q --depth 1 -b stable https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP/flutter/bin:$PATH"
+          flutter config --no-analytics ${{ matrix.with == 'cocoapods' && '--no-enable-swift-package-manager' || '--enable-swift-package-manager' }}
+          flutter --version
+      - name: The app, as the README says
+        run: |
+          cd flutter/example
+          flutter create --platforms=ios --project-name clinic .
+          /usr/libexec/PlistBuddy -c 'Add :NSMicrophoneUsageDescription string To talk with the clinic.' ios/Runner/Info.plist
+          flutter build ios --simulator --debug
+      - name: Two calls on a simulator
+        run: |
+          cd flutter/example
+          phone=$(xcrun simctl list devices available | grep -oE 'iPhone [0-9]+ \([0-9A-F-]{36}\)' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$phone" && xcrun simctl bootstatus "$phone" -b > /dev/null
+          xcrun simctl install "$phone" build/ios/iphonesimulator/Runner.app
+          app=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' build/ios/iphonesimulator/Runner.app/Info.plist)
+          xcrun simctl privacy "$phone" grant microphone "$app"
+          flutter test integration_test -d "$phone"
+      - name: Why the app stopped
+        if: failure()
+        run: |
+          for one in ~/Library/Logs/DiagnosticReports/*Runner*; do
+            [ -e "$one" ] && head -c 6000 "$one"
+          done
