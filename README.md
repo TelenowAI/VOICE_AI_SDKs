@@ -34,7 +34,7 @@ and full call data when it ends. See [`server-node`](server-node/) /
 | `TelenowSDK` (swift) | `swift/` | SwiftPM / CocoaPods | client | ✅ tests pass (also on a simulated iPhone, `.github/workflows/swift.yml`) |
 | `ai.telenow:sdk` | `android/` | Maven | client | ✅ builds + tests (simulated phone) |
 | `telenow` (flutter) | `flutter/` | pub.dev | client | ✅ tests pass (also a call on a simulated iPhone, `.github/workflows/flutter.yml`) |
-| `@telenow/react-native` | `react-native/` | npm | client | ✅ tests pass (also a call on a simulated iPhone, `.github/workflows/react-native.yml`) |
+| `@telenow/react-native` | `react-native/` | npm | client | ✅ tests pass (also a call on a simulated iPhone and Android phone, `.github/workflows/react-native*.yml`) |
 
 ✅ = builds and passes its tests. The parts for phones (Swift, Android, Flutter, React Native) still have to be tried on real
 phones before a release: each has a small app for it in its `example/`.

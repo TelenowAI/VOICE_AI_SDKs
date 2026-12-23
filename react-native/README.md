@@ -35,9 +35,8 @@ cd ios && pod install        # autolinks the native TelenowAudio module
      <key>NSMicrophoneUsageDescription</key>
      <string>Voice calls with our assistant</string>
      ```
-   - **Android** — `<uses-permission android:name="android.permission.RECORD_AUDIO" />`
-     in the manifest **and** request it at runtime (`PermissionsAndroid.request`)
-     before `start()`.
+   - **Android** — request it at runtime (`PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO)`)
+     before `start()`. The package declares it in the manifest.
 
 ## Quickstart
 
@@ -259,8 +258,8 @@ remote agent audio plays through the native audio session automatically.
 
 ```
 JS  : session init → ReconnectingSocket → μ-law/PCM codecs → jitter buffer
-iOS : AVAudioEngine mic tap + AVAudioPlayerNode      (ios/TelenowAudio.swift)
-Andr: AudioRecord(VOICE_COMMUNICATION) + AudioTrack  (android/.../TelenowAudioModule.kt)
+iOS : AVAudioEngine mic tap + AVAudioPlayerNode      (ios/Sound.swift)
+Andr: AudioRecord(VOICE_COMMUNICATION) + AudioTrack  (android/.../Sound.kt)
 ```
 
 The native module (`TelenowAudio`) is autolinked via the bundled podspec and
@@ -271,7 +270,7 @@ The native module (`TelenowAudio`) is autolinked via the bundled podspec and
 | Symptom | Fix |
 |---|---|
 | `TelenowAudio is null` / invariant violation | Autolinking didn't run: re-run `pod install` (iOS) / a clean Gradle sync (Android), then rebuild the app — a JS-only reload isn't enough after install. |
-| Silent call on Android | `RECORD_AUDIO` runtime permission wasn't granted before `start()`. |
+| The call ends at once with the state `error` | The app may not use the microphone: on Android, `RECORD_AUDIO` wasn't granted before `start()`. |
 | Silent call on iOS simulator | Test audio on a **real device**; simulator audio routing is unreliable. |
 | Agent transcribes itself / "Hello?" loops / "didn't catch that" while frames flow | Echo: the agent's voice loops back into the mic. **Emulators have no echo cancellation** — use a real device or set `turnTaking: 'halfDuplex'`. |
 | User speech only reaches −40…−60 dBFS (`onLevel`) | Mic gain too low — OS mic privacy toggle, distant mic, or emulator host audio. Surface a "speak closer" hint off `onLevel`. |

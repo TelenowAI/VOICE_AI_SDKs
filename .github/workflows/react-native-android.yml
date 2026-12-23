@@ -3,9 +3,9 @@
 name: React Native on Android
 on:
   push:
-    paths: ['react-native/**', '.github/workflows/react-native-android.yml']
+    paths: ['react-native/**', 'android/**/Sound.kt', 'flutter/android/**/Sound.kt', '.github/workflows/react-native-android.yml']
   pull_request:
-    paths: ['react-native/**', '.github/workflows/react-native-android.yml']
+    paths: ['react-native/**', 'android/**/Sound.kt', 'flutter/android/**/Sound.kt', '.github/workflows/react-native-android.yml']
 permissions:
   contents: read
 concurrency:
@@ -20,16 +20,15 @@ jobs:
       matrix:
         # From Android 12 (31) on, a phone is told in another way where the agent is to be heard.
         include:
-          - { react-native: latest, android: 35, sound: new }
-          - { react-native: 0.79.7, android: 29, sound: new }
-          - { react-native: latest, android: 35, sound: old }
-          - { react-native: 0.79.7, android: 29, sound: old }
+          - { react-native: latest, android: 35 }
+          - { react-native: 0.79.7, android: 29 }
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - name: The sound as it was
-        if: matrix.sound == 'old'
-        run: rm -r react-native/android && git checkout b37cba1 -- react-native/android
+      - name: The three packages have the same sound
+        run: |
+          sound() { grep -v '^package ' "$1"; }
+          diff <(sound react-native/android/src/main/java/ai/telenow/rn/Sound.kt) <(sound android/src/main/java/ai/telenow/sdk/Sound.kt)
+          diff <(sound react-native/android/src/main/java/ai/telenow/rn/Sound.kt) <(sound flutter/android/src/main/kotlin/ai/telenow/flutter/Sound.kt)
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -43,7 +42,6 @@ jobs:
           "$GITHUB_WORKSPACE/react-native/example/make-app.sh" ${{ matrix.react-native }}
           # The stand-in for the server speaks plain http, which only an app under development may use.
           sed -i -E '/usesCleartextTraffic/d; s/<application/<application android:usesCleartextTraffic="true"/' Clinic/android/app/src/main/AndroidManifest.xml
-          ${{ matrix.sound == 'old' && 'sed -i "s#<application#<uses-permission android:name=\"android.permission.RECORD_AUDIO\" /> <application#" Clinic/android/app/src/main/AndroidManifest.xml' || 'true' }}
       - name: Build it
         run: |
           cd "$RUNNER_TEMP/Clinic/android"
@@ -81,5 +79,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: what-the-user-sees-android-${{ matrix.react-native }}-${{ matrix.sound }}
+          name: what-the-user-sees-android-${{ matrix.react-native }}
           path: /tmp/shots

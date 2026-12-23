@@ -75,8 +75,10 @@ tn.webhooks.verify(rawBody, sigHeader, secret);            // inbound webhook
 | React Native | `cd sdk/react-native && npm test`; then `react-native/example` on a phone |
 
 On GitHub, a simulated iPhone runs these: the clinic app of Swift, and two calls with sound in the clinic apps of Flutter and
-React Native (`.github/workflows/`). They show that the app builds, that no sound stops it, that the microphone delivers in
-both calls, and that the help works. How it sounds, and whether the agent hears itself, needs a real phone.
+React Native (`.github/workflows/`). An Android emulator runs the two calls of React Native. They show that the app builds,
+that no sound stops it, that the microphone delivers in both calls, and that the help works; on Android also that an
+interruption silences the agent at once, and that the microphone is off after the call. How it sounds, and whether the agent
+hears itself, needs a real phone.
 
 ## What each tier needs
 | | backend running | backend patches | device |

@@ -14,8 +14,7 @@ You need: a Mac with Xcode for the iPhone, Android Studio for the Android phone,
    cp /path/to/react-native/example/App.tsx App.tsx
    ```
 
-4. The microphone: in `ios/Clinic/Info.plist` add `NSMicrophoneUsageDescription`, in
-   `android/app/src/main/AndroidManifest.xml` add `<uses-permission android:name="android.permission.RECORD_AUDIO" />`.
+4. The microphone of the iPhone: in `ios/Clinic/Info.plist` add `NSMicrophoneUsageDescription`.
 5. Start the backend: `TELENOW_API_KEY=… AGENT_ID=… node start-call.mjs`.
    Android: `adb reverse tcp:4000 tcp:4000`. iPhone: set `BACKEND` in `App.tsx` to your computer's address in your Wi-Fi.
 6. Run it: `(cd ios && pod install) && npx react-native run-ios --device`, and `npx react-native run-android`.
