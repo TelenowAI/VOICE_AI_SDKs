@@ -1,15 +1,50 @@
-// Two calls with sound in the example app on a simulator of the iPhone. This script plays the server and the agent, on the
-// port where `start-call.mjs` would: it speaks, interrupts itself, listens, and helps on the screen. A sound that is made
-// wrongly stops the whole app, and that is seen here. `.github/workflows/react-native.yml` shows how to run it.
+// Two calls with sound in the example app on a simulated phone. This script plays the server and the agent, on the port
+// where `start-call.mjs` would: it speaks, interrupts itself, listens, and helps on the screen. A sound that is made wrongly
+// stops the whole app, and that is seen here. `.github/workflows/react-native*.yml` show how to run it.
 //
-//   node check.mjs [folder for pictures]        in the folder of the app
+//   node check.mjs iphone|android [folder for pictures]        in the folder of the app
 import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 
 // React Native brings it along.
 const { Server: WebSocketServer } = createRequire(`${process.cwd()}/`)('ws');
-const pictures = process.argv[2];
+const pictures = process.argv[3];
+const run = (...command) => execFileSync(command[0], command.slice(1), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1e8 });
+/** An Android phone writes down what happens to all sound in it. */
+const soundLog = () => run('adb', 'shell', 'dumpsys', 'audio');
+const pauses = () => (soundLog().match(/^.*player piid.*paused/gm) ?? []).length;
+/** How long it takes, in ms, from now on. */
+async function soon(what, ok) {
+  const since = Date.now();
+  while (!ok()) {
+    if (Date.now() - since > 10_000) throw new Error(`Never: ${what}`);
+    await wait(50);
+  }
+  const took = Date.now() - since;
+  console.log(`${what}: ${took} ms`);
+  if (took > 1500) throw new Error(`Too late: ${what}`);
+}
+const phone = {
+  iphone: {
+    picture: (to) => run('xcrun', 'simctl', 'io', 'booted', 'screenshot', to),
+    lives: () => run('xcrun', 'simctl', 'spawn', 'booted', 'launchctl', 'list').includes('UIKitApplication:org.reactjs'),
+    interrupts: (clear) => clear(),
+    hungUp() {},
+  },
+  android: {
+    picture: (to) => writeFileSync(to, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1e8 })),
+    lives: () => run('adb', 'shell', 'ps', '-A').includes('com.clinic'),
+    async interrupts(clear) {
+      const before = pauses();
+      clear();
+      await soon('the agent is silent after an interruption', () => pauses() > before);
+      if (pictures) writeFileSync(`${pictures}/sound.txt`, soundLog());
+    },
+    hungUp: () => soon('the microphone is off after the call', () => !/^\s*session:.*com\.clinic/m.test(soundLog())),
+  },
+}[process.argv[2]];
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /** A second of the lowest quality, then a tone of one second, in pieces, as the voice comes from the server. */
@@ -49,16 +84,17 @@ async function converse(line, last) {
     if (outcome().message !== answer) throw new Error(`${JSON.stringify(action)}: ${outcome().message}\n${page()}`);
   };
   const id = (words) => page().split('\n').find((one) => one.includes(words))?.split(' ')[0];
-  const picture = (name) => pictures && execFileSync('xcrun', ['simctl', 'io', 'booted', 'screenshot', `${pictures}/${name}.png`], { stdio: 'ignore' });
+  const picture = (name) => pictures && phone.picture(`${pictures}/${name}.png`);
 
   await until('the start', () => all('start').length);
   says({ event: 'connected' });
   await until('what the app can do', () => all('page_can').length);
   says({ event: 'page_may', may: ['show', 'scroll', 'fill', 'select', 'click', 'open'] });
   await until('the first screen', () => page().startsWith('Screen: Home'));
-  for (const one of voice()) says(one);
+  // A long answer, and the user interrupts it: at once, and nothing more of it.
+  for (let part = 0; part < 4; part++) for (const one of voice()) says(one);
   await wait(500);
-  says({ event: 'clear' });
+  await phone.interrupts(() => says({ event: 'clear' }));
   for (const one of voice()) says(one);
   await wait(1200);
 
@@ -77,8 +113,11 @@ async function converse(line, last) {
   console.log(`${all('media').length} pieces from the microphone`);
   if (!all('media').length) throw new Error('Nothing came from the microphone.');
   if (lost) throw new Error('The app is gone.');
+  // It ends in the middle of an answer.
+  for (let part = 0; part < 4; part++) for (const one of voice()) says(one);
   says({ event: 'session_end' });
   for (let i = 0; i < 100 && !lost; i++) await wait(50);
+  await phone.hungUp();
   if (!all('stop').length) throw new Error('The app did not hang up.');
 }
 
@@ -91,8 +130,7 @@ lines.on('connection', (line) => {
     if (own < 2) return;
     // It must survive the end as well.
     await wait(1000);
-    execFileSync('xcrun', ['simctl', 'spawn', 'booted', 'launchctl', 'list'], { encoding: 'utf8' }).includes('UIKitApplication:org.reactjs') || end('The app is gone after the calls.');
-    end();
+    end(phone.lives() ? undefined : 'The app is gone after the calls.');
   }, (error) => end(error.message));
 });
 createServer((_, response) => {

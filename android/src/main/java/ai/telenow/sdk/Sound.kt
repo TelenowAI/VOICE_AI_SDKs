@@ -1,6 +1,6 @@
 /**
  * The microphone and the loudspeaker of one call. It moves samples (16 bit, one channel, low byte first) and knows neither
- * the server nor who made it. The same file is in the Android SDK and in the Flutter package.
+ * the server nor who made it. The same file is in the packages for Android, Flutter and React Native.
  */
 package ai.telenow.sdk
 

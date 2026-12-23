@@ -1,5 +1,5 @@
 buildscript {
-    // Inherit the host app's versions when present (RN community convention).
+    // The app's own versions come first: these are for an app without them.
     ext.kotlin_version = rootProject.hasProperty('kotlinVersion') ? rootProject.ext.kotlinVersion : '1.9.24'
     repositories {
         google()
@@ -12,22 +12,32 @@ buildscript {
 }
 
 apply plugin: 'com.android.library'
-apply plugin: 'kotlin-android'
+// From version 9 on, Android's tools may bring Kotlin with them, as the app has it, and refuse a second one.
+if (project.extensions.findByName('kotlin') == null) {
+    apply plugin: 'org.jetbrains.kotlin.android'
+}
+
+def ofApp = { name, otherwise -> rootProject.ext.has(name) ? rootProject.ext.get(name) : otherwise }
 
 android {
-    namespace 'ai.telenow.rn'
-    compileSdkVersion rootProject.hasProperty('compileSdkVersion') ? rootProject.ext.compileSdkVersion : 34
+    namespace = 'ai.telenow.rn'
+    compileSdk = ofApp('compileSdkVersion', 34)
 
     defaultConfig {
-        minSdkVersion rootProject.hasProperty('minSdkVersion') ? rootProject.ext.minSdkVersion : 24
-        targetSdkVersion rootProject.hasProperty('targetSdkVersion') ? rootProject.ext.targetSdkVersion : 34
+        minSdk = ofApp('minSdkVersion', 24)
     }
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = '17'
+}
+
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+    // Kotlin before 1.8 knows only the other way, and from 2.3 on only this one.
+    if (it.hasProperty('compilerOptions')) {
+        compilerOptions.jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    } else {
+        kotlinOptions.jvmTarget = '17'
     }
 }
 
