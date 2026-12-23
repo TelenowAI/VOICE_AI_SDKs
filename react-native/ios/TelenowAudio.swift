@@ -17,7 +17,7 @@ class TelenowAudio: RCTEventEmitter {
   override func supportedEvents() -> [String]! { ["TelenowMicFrame", "TelenowAudioError"] }
   @objc override static func requiresMainQueueSetup() -> Bool { true }
   /// `thisApp` of `src/index.ts`.
-  @objc override func constantsToExport() -> [AnyHashable: Any]! { thisApp.map { ["app": $0] } ?? [:] }
+  @objc override func constantsToExport() -> [AnyHashable: Any] { thisApp.map { ["app": $0] } ?? [:] }
   override var methodQueue: DispatchQueue { .main }
 
   /// The app is loaded anew.
