@@ -145,7 +145,8 @@ final class HelpTests: XCTestCase {
         let shown = await ask(["do": "show", "id": id("Full name")])
         XCTAssertTrue(shown.ok, shown.message)
         await pause(400)
-        let ours = window.subviews.filter { $0 is Ours }
+        XCTAssertTrue(page.contains("field \"Full name\" empty"), page)
+        let ours = window.subviews.filter { $0 is Ours && !$0.isHidden }
         let field = find(UITextField.self, in: window).first { $0.placeholder == "Full name" }!
         let box = field.convert(field.bounds, to: nil).insetBy(dx: -6, dy: -6)
         XCTAssertTrue(ours.contains { abs($0.frame.minX - box.minX) < 1 && abs($0.frame.minY - box.minY) < 1 && abs($0.frame.width - box.width) < 1 }, "\(ours.map(\.frame)) \(box)")
@@ -185,6 +186,38 @@ final class HelpTests: XCTestCase {
         XCTAssertTrue(self.page.contains("button \"Plain in front\""), self.page)
         XCTAssertFalse(self.page.lowercased().contains("behind"), self.page)
         await page.dismissed()
+    }
+
+    /// ★ A field right under the title keeps its own name, and a ring that is covered for a moment comes back.
+    func testUnderTheTitle() async {
+        let page = UIViewController(), field = UITextField(), cover = UIView()
+        page.title = "Your details"
+        page.navigationItem.largeTitleDisplayMode = .always
+        page.view.backgroundColor = .white
+        field.placeholder = "Full name"
+        field.borderStyle = .roundedRect
+        field.translatesAutoresizingMaskIntoConstraints = false
+        page.view.addSubview(field)
+        NSLayoutConstraint.activate([
+            field.topAnchor.constraint(equalTo: page.view.safeAreaLayoutGuide.topAnchor), field.leadingAnchor.constraint(equalTo: page.view.leadingAnchor, constant: 16),
+            field.trailingAnchor.constraint(equalTo: page.view.trailingAnchor, constant: -16), field.heightAnchor.constraint(equalToConstant: 40),
+        ])
+        let stack = UINavigationController(rootViewController: page)
+        stack.navigationBar.prefersLargeTitles = true
+        stack.modalPresentationStyle = .fullScreen
+        window.rootViewController!.present(stack, animated: false)
+        await until("the field") { self.page.contains("Screen: Your details") && self.page.contains("field \"Full name\" empty") }
+
+        let shown = await ask(["do": "show", "id": id("Full name")])
+        XCTAssertTrue(shown.ok, shown.message)
+        func rings() -> Int { window.subviews.filter { $0 is Ours && !$0.isHidden && abs($0.frame.height - 52) < 1 }.count }
+        await until("the ring") { rings() == 1 }
+        cover.frame = page.view.bounds
+        page.view.addSubview(cover)
+        await until("no ring") { rings() == 0 }
+        cover.removeFromSuperview()
+        await until("the ring again") { rings() == 1 }
+        await stack.dismissed()
     }
 
     private func find<T: UIView>(_ kind: T.Type, in view: UIView) -> [T] { (view as? T).map { [$0] } ?? view.subviews.flatMap { find(kind, in: $0) } }

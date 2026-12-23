@@ -20,13 +20,14 @@ jobs:
       - uses: actions/checkout@v4
       - name: The parts that need no phone
         run: cd swift && swift test
+      # Three times: what depends on timing does not show every time.
       - name: The example app and its tests on a simulator
         if: '!cancelled()'
         run: |
           mkdir -p /tmp/shots
           cd swift/example
           phone=$(xcrun simctl list devices available | grep -oE 'iPhone [0-9]+ \([0-9A-F-]{36}\)' | tail -1 | grep -oE '[0-9A-F-]{36}')
-          TEST_RUNNER_SHOTS=/tmp/shots xcodebuild test -project Clinic.xcodeproj -scheme Clinic -destination "id=$phone" CODE_SIGNING_ALLOWED=NO | grep -vE '^    (cd|/Applications|export|builtin)' | tail -300
+          TEST_RUNNER_SHOTS=/tmp/shots xcodebuild test -project Clinic.xcodeproj -scheme Clinic -destination "id=$phone" -test-iterations 3 CODE_SIGNING_ALLOWED=NO | grep -vE '^    (cd|/Applications|export|builtin)' | tail -900
           exit ${PIPESTATUS[0]}
       - uses: actions/upload-artifact@v4
         if: always()

@@ -130,7 +130,10 @@ public final class AgentHelp: ObservableObject {
     // MARK: - The ring
 
     @objc private func followRing() {
-        guard let ring, let window = front, let box = ringed.flatMap({ reader.box(of: $0.key) }) else { return drop() }
+        guard let ring else { return }
+        // Something may lie over it for a moment.
+        guard let window = front, let box = ringed.flatMap({ reader.box(of: $0.key) }) else { return ring.isHidden = true }
+        ring.isHidden = false
         if ring.superview !== window { window.addSubview(ring) }
         window.bringSubviewToFront(ring)
         ring.frame = box.insetBy(dx: -room, dy: -room)

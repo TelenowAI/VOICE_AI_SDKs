@@ -496,7 +496,8 @@ final class Reader {
     private func wordsBeside(_ view: UIView, _ box: CGRect) -> String? {
         let row = around(view, UITableViewCell.self) ?? around(view, UICollectionViewCell.self) as UIView?
         var best: (far: CGFloat, text: String)?
-        for label in labels where !label.isDescendant(of: view) && row.map(label.isDescendant) ?? true && !isHeading(label) {
+        // The title of the screen may stand right above a field, and does not name it.
+        for label in labels where !label.isDescendant(of: view) && row.map(label.isDescendant) ?? true && !isHeading(label) && around(label, UINavigationBar.self) == nil {
             let its = boxOf(label)
             let before = its.maxX <= box.minX + 4 && its.midY > box.minY - 4 && its.midY < box.maxY + 4
             let above = its.maxY <= box.minY + 4 && box.minY - its.maxY < 16 && its.minX < box.midX && its.maxX > box.minX
