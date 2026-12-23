@@ -62,6 +62,7 @@ final class HelpTests: XCTestCase {
         clinic.tab = "Home"
         clinic.loggedIn = false
         clinic.asks = false
+        clinic.remind = false
         for field in [\Clinic.name, \.phone, \.notes, \.doctor, \.card, \.error, \.booked] { clinic[keyPath: field] = "" }
         let line = FakeLine()
         self.line = line
