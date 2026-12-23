@@ -15,6 +15,7 @@ const run = (...command) => execFileSync(command[0], command.slice(1), { encodin
 /** An Android phone writes down what happens to all sound in it. */
 const soundLog = () => run('adb', 'shell', 'dumpsys', 'audio');
 const pauses = () => (soundLog().match(/^.*player piid.*paused/gm) ?? []).length;
+const late = [];
 /** How long it takes, in ms, from now on. */
 async function soon(what, ok) {
   const since = Date.now();
@@ -24,7 +25,7 @@ async function soon(what, ok) {
   }
   const took = Date.now() - since;
   console.log(`${what}: ${took} ms`);
-  if (took > 1500) throw new Error(`Too late: ${what}`);
+  if (took > 1500) late.push(what);
 }
 const phone = {
   iphone: {
@@ -38,9 +39,9 @@ const phone = {
     lives: () => run('adb', 'shell', 'ps', '-A').includes('com.clinic'),
     async interrupts(clear) {
       const before = pauses();
+      if (pictures) writeFileSync(`${pictures}/sound.txt`, soundLog());
       clear();
       await soon('the agent is silent after an interruption', () => pauses() > before);
-      if (pictures) writeFileSync(`${pictures}/sound.txt`, soundLog());
     },
     hungUp: () => soon('the microphone is off after the call', () => !/^\s*session:.*com\.clinic/m.test(soundLog())),
   },
@@ -130,7 +131,7 @@ lines.on('connection', (line) => {
     if (own < 2) return;
     // It must survive the end as well.
     await wait(1000);
-    end(phone.lives() ? undefined : 'The app is gone after the calls.');
+    end(!phone.lives() ? 'The app is gone after the calls.' : late.length ? `Too late: ${[...new Set(late)].join(', ')}` : undefined);
   }, (error) => end(error.message));
 });
 createServer((_, response) => {

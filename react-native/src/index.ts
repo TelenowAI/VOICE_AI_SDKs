@@ -322,7 +322,8 @@ export class TelenowCall {
     this.errSub = emitter.addListener('TelenowAudioError', (msg: string) => {
       console.warn(`TelenowCall: capture error — ${msg}`);
       this.onState?.('error');
-      this.teardown();
+      // The server would go on with the call.
+      this.stop();
     });
   }
 

@@ -6,11 +6,11 @@ import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 
 const nothing = async () => {};
-const played = [];
+const played = [], fromPhone = {};
 mock.module('react-native', {
   namedExports: {
     NativeModules: { TelenowAudio: { startPlayback: nothing, startCapture: nothing, stop() {}, playPcm(data, rate) { played.push([Buffer.from(data, 'base64').length / 2, rate]); }, setMuted() {}, clearPlayback() {} } },
-    NativeEventEmitter: class { addListener() { return { remove() {} }; } },
+    NativeEventEmitter: class { addListener(event, then) { fromPhone[event] = then; return { remove() {} }; } },
   },
 });
 class FakeWebSocket {
@@ -160,4 +160,15 @@ test('the voice reaches the phone at the one rate of its player, whatever the se
   ws.emit({ event: 'media', data: Buffer.alloc(160, 0xff).toString('base64') });
   // 20 ms each.
   assert.deepEqual(played, [[480, 24000], [480, 24000], [480, 24000]]);
+});
+
+test('without a microphone the call ends at the server as well', async () => {
+  const { call, ws } = await helped();
+  const states = [];
+  call.onState = (state) => states.push(state);
+  fromPhone.TelenowAudioError('The app may not use the microphone.');
+  await soon(5);
+  assert.deepEqual(ws.sent.at(-1), { event: 'stop' });
+  assert.equal(ws.readyState, 3, 'the line is closed');
+  assert.deepEqual(states, ['error', 'ended']);
 });

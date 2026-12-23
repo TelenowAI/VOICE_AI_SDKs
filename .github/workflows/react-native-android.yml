@@ -23,7 +23,7 @@ jobs:
           - { react-native: latest, android: 35, sound: new }
           - { react-native: 0.79.7, android: 29, sound: new }
           - { react-native: latest, android: 35, sound: old }
-          - { react-native: 0.79.7, android: 35, sound: old }
+          - { react-native: 0.79.7, android: 29, sound: old }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -43,6 +43,7 @@ jobs:
           "$GITHUB_WORKSPACE/react-native/example/make-app.sh" ${{ matrix.react-native }}
           # The stand-in for the server speaks plain http, which only an app under development may use.
           sed -i -E '/usesCleartextTraffic/d; s/<application/<application android:usesCleartextTraffic="true"/' Clinic/android/app/src/main/AndroidManifest.xml
+          ${{ matrix.sound == 'old' && 'sed -i "s#<application#<uses-permission android:name=\"android.permission.RECORD_AUDIO\" /> <application#" Clinic/android/app/src/main/AndroidManifest.xml' || 'true' }}
       - name: Build it
         run: |
           cd "$RUNNER_TEMP/Clinic/android"
@@ -76,7 +77,7 @@ jobs:
         run: |
           tail -5 "$RUNNER_TEMP/phone.txt" || true
           adb logcat -d -t 3000 | grep -iE 'AndroidRuntime|ReactNative|FATAL|Telenow|AudioTrack|AudioRecord' | tail -60 || true
-          grep -nE -A12 -i 'mode|speaker|communication|player piid|session:|record' /tmp/shots/sound.txt | cut -c1-260 | head -220 || true
+          grep -nE -i 'communication|speakerphone|audio mode|mMode|setMode|piid|session:|Devices: ' /tmp/shots/sound.txt | cut -c1-260 | tail -90 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
