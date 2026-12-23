@@ -67,7 +67,11 @@ jobs:
             echo "picture screen $(base64 -i /tmp/screen.jpg | tr -d '\n')"
             sample "$pid" 2 -file /tmp/sample.txt > /dev/null && head -120 /tmp/sample.txt
           fi
-          sleep 10
+          /usr/libexec/PlistBuddy -c Print flutter/example/build/ios/iphonesimulator/Runner.app/Info.plist | grep -iE 'usage|scene|minimum' || true
+          xcrun simctl spawn "$phone" log show --last 6m --style compact --predicate "processID == ${pid:-0} OR ((eventMessage CONTAINS 'clinic' OR eventMessage CONTAINS '[${pid:-0}]') AND (process IN {'runningboardd', 'SpringBoard', 'tccd', 'launchd_sim', 'ReportCrash'}))" > /tmp/log.txt || true
+          grep -iE 'terminat|exit|kill|crash|exception|assert|fatal|TCC|microphone|audio' /tmp/log.txt | cut -c1-500 | tail -90
+          sleep 45
+          ls -la ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports || true
           for one in ~/Library/Logs/DiagnosticReports/*Runner*; do
-            if [ -e "$one" ]; then head -c 6000 "$one"; fi
+            if [ -e "$one" ]; then head -c 9000 "$one"; fi
           done
