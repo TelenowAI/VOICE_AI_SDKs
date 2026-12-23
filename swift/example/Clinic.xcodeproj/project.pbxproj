@@ -1,0 +1,37 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		C11C00000000000000000001 = {isa = PBXBuildFile; productRef = C11C00000000000000000002; };
+		C11C00000000000000000003 = {isa = PBXContainerItemProxy; containerPortal = C11C00000000000000000004; proxyType = 1; remoteGlobalIDString = C11C00000000000000000005; remoteInfo = Clinic; };
+		C11C00000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Clinic.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C11C00000000000000000007 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ClinicTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		C11C00000000000000000008 = {isa = PBXFileSystemSynchronizedRootGroup; path = Clinic; sourceTree = "<group>"; };
+		C11C00000000000000000009 = {isa = PBXFileSystemSynchronizedRootGroup; path = ClinicTests; sourceTree = "<group>"; };
+		C11C0000000000000000000A = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (C11C00000000000000000001, ); runOnlyForDeploymentPostprocessing = 0; };
+		C11C0000000000000000000B = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		C11C0000000000000000000C = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		C11C0000000000000000000D = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		C11C0000000000000000000E = {isa = PBXGroup; children = (C11C00000000000000000008, C11C00000000000000000009, C11C0000000000000000000F, ); sourceTree = "<group>"; };
+		C11C0000000000000000000F = {isa = PBXGroup; children = (C11C00000000000000000006, C11C00000000000000000007, ); name = Products; sourceTree = "<group>"; };
+		C11C00000000000000000005 = {isa = PBXNativeTarget; buildConfigurationList = C11C00000000000000000010; buildPhases = (C11C0000000000000000000C, C11C0000000000000000000A, ); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (C11C00000000000000000008, ); name = Clinic; packageProductDependencies = (C11C00000000000000000002, ); productName = Clinic; productReference = C11C00000000000000000006; productType = "com.apple.product-type.application"; };
+		C11C00000000000000000011 = {isa = PBXNativeTarget; buildConfigurationList = C11C00000000000000000012; buildPhases = (C11C0000000000000000000D, C11C0000000000000000000B, ); buildRules = (); dependencies = (C11C00000000000000000013, ); fileSystemSynchronizedGroups = (C11C00000000000000000009, ); name = ClinicTests; productName = ClinicTests; productReference = C11C00000000000000000007; productType = "com.apple.product-type.bundle.unit-test"; };
+		C11C00000000000000000004 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1600; TargetAttributes = {C11C00000000000000000011 = {TestTargetID = C11C00000000000000000005; }; }; }; buildConfigurationList = C11C00000000000000000014; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, ); mainGroup = C11C0000000000000000000E; packageReferences = (C11C00000000000000000015, ); preferredProjectObjectVersion = 77; productRefGroup = C11C0000000000000000000F; projectDirPath = ""; projectRoot = ""; targets = (C11C00000000000000000005, C11C00000000000000000011, ); };
+		C11C00000000000000000013 = {isa = PBXTargetDependency; target = C11C00000000000000000005; targetProxy = C11C00000000000000000003; };
+		C11C00000000000000000016 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; DEAD_CODE_STRIPPING = NO; ENABLE_DEBUG_DYLIB = NO; ENABLE_USER_SCRIPT_SANDBOXING = YES; GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 15.0; MARKETING_VERSION = 1.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; DEBUG_INFORMATION_FORMAT = dwarf; ENABLE_TESTABILITY = YES; ONLY_ACTIVE_ARCH = YES; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; name = Debug; };
+		C11C00000000000000000017 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; DEAD_CODE_STRIPPING = NO; ENABLE_DEBUG_DYLIB = NO; ENABLE_USER_SCRIPT_SANDBOXING = YES; GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 15.0; MARKETING_VERSION = 1.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; SWIFT_COMPILATION_MODE = wholemodule; VALIDATE_PRODUCT = YES; }; name = Release; };
+		C11C00000000000000000018 = {isa = XCBuildConfiguration; buildSettings = {INFOPLIST_FILE = Info.plist; INFOPLIST_KEY_NSLocalNetworkUsageDescription = "To start the call on your computer."; INFOPLIST_KEY_NSMicrophoneUsageDescription = "To talk with the clinic."; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks"; PRODUCT_BUNDLE_IDENTIFIER = ai.telenow.example.clinic; PRODUCT_NAME = "$(TARGET_NAME)"; }; name = Debug; };
+		C11C00000000000000000019 = {isa = XCBuildConfiguration; buildSettings = {INFOPLIST_FILE = Info.plist; INFOPLIST_KEY_NSLocalNetworkUsageDescription = "To start the call on your computer."; INFOPLIST_KEY_NSMicrophoneUsageDescription = "To talk with the clinic."; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks"; PRODUCT_BUNDLE_IDENTIFIER = ai.telenow.example.clinic; PRODUCT_NAME = "$(TARGET_NAME)"; }; name = Release; };
+		C11C00000000000000000010 = {isa = XCConfigurationList; buildConfigurations = (C11C00000000000000000018, C11C00000000000000000019, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		C11C0000000000000000001A = {isa = XCBuildConfiguration; buildSettings = {BUNDLE_LOADER = "$(TEST_HOST)"; PRODUCT_BUNDLE_IDENTIFIER = ai.telenow.example.clinic.tests; PRODUCT_NAME = "$(TARGET_NAME)"; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Clinic.app/Clinic"; }; name = Debug; };
+		C11C0000000000000000001B = {isa = XCBuildConfiguration; buildSettings = {BUNDLE_LOADER = "$(TEST_HOST)"; PRODUCT_BUNDLE_IDENTIFIER = ai.telenow.example.clinic.tests; PRODUCT_NAME = "$(TARGET_NAME)"; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Clinic.app/Clinic"; }; name = Release; };
+		C11C00000000000000000012 = {isa = XCConfigurationList; buildConfigurations = (C11C0000000000000000001A, C11C0000000000000000001B, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		C11C00000000000000000014 = {isa = XCConfigurationList; buildConfigurations = (C11C00000000000000000016, C11C00000000000000000017, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		C11C00000000000000000015 = {isa = XCLocalSwiftPackageReference; relativePath = ..; };
+		C11C00000000000000000002 = {isa = XCSwiftPackageProductDependency; productName = TelenowSDK; };
+	};
+	rootObject = C11C00000000000000000004;
+}

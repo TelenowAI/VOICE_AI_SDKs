@@ -15,10 +15,30 @@ import {
   bytesToBase64,
   base64ToBytes,
   rmsDbfs,
+  resampleFloat32,
+  int16ToFloat32,
+  float32ToInt16,
   ReconnectingSocket,
 } from '@telenow/client';
 
 const Native = NativeModules.TelenowAudio;
+
+/** Which app this is, as its owner sees it among the agent's connected apps. */
+export interface ThisApp {
+  platform: 'ios' | 'android';
+  /** The bundle id on iOS, the application id on Android. */
+  id: string;
+  name?: string;
+  version?: string;
+}
+
+/**
+ * For `app` when your own backend starts the call; one that this SDK starts with `appHelp` says it by itself. Undefined
+ * where the app was built with an older native part of this package: nothing but the list of connected apps needs it.
+ */
+export const thisApp = (): ThisApp | undefined => Native?.app;
+/** The phone's player keeps one rate for the whole call. */
+const PLAY_RATE = 24000;
 const emitter = new NativeEventEmitter(Native);
 
 // @livekit/react-native's WebRTC globals must be registered once before use.
@@ -70,6 +90,21 @@ function utf8Encode(s: string): Uint8Array {
  * `providers/telephony/livekit.rs`, `live_context::client_events::DATA_TOPIC`).
  */
 const CONTEXT_TOPIC = 'tn-context';
+
+/** The one for help on the screen (`./help`): `page_can`, `page`, `page_outcome` and `page_off`. */
+const SCREEN_TOPIC = 'tn-page';
+
+/**
+ * Help on the user's screen during a call: `<AgentHelp call={…}>` of `@telenow/react-native/help`. It is a part of its
+ * own, so an app that does not use it carries none of it.
+ */
+export interface CallHelp {
+  /** The server listens now, or again after the line was lost. */
+  listens(): void;
+  /** `page_may` or `page_act`. */
+  hear(message: { event: string; [name: string]: unknown }): void;
+  ended(): void;
+}
 
 export type CallState = 'idle' | 'connecting' | 'live' | 'reconnecting' | 'ended' | 'error';
 
@@ -151,6 +186,8 @@ export interface TelenowCallOptions {
   session?: {
     sessionId: string;
     websocketUrl?: string;
+    /** `manual`: a person talks here, not an agent (`calls.createManual`). */
+    callMode?: string;
     transport?: 'websocket' | 'webrtc';
     livekitUrl?: string;
     token?: string;
@@ -158,6 +195,13 @@ export interface TelenowCallOptions {
   };
   baseUrl?: string;
   variables?: Record<string, string>;
+  /**
+   * The app has `<AgentHelp>` (`@telenow/react-native/help`), and the agent may help on its screens: as far as its
+   * owner allows it, in the agent's Publish settings under "Help in your mobile app". For a call this SDK starts with
+   * a `token`; when your backend starts it, it says so there (`appHelp: true`, and `app` with {@link thisApp}). Never on
+   * a public link (`publicSlug`).
+   */
+  appHelp?: boolean;
   uplinkEncoding?: 'pcm16' | 'mulaw';
   /**
    * Voice-processing toggles, applied to the native capture session.
@@ -204,6 +248,11 @@ export class TelenowCall {
    */
   private pendingContext: (Owed & { resolve: (d: ContextDelivery) => void })[] = [];
   private pendingActivity: (Owed & { resolve: (ms: number | null) => void })[] = [];
+  private help?: CallHelp;
+  /** The server's side is there, and hears what is said to it. */
+  private heard = false;
+  /** This call has had a line before: the next one takes the same call up again. */
+  private begun = false;
   /** The last request id given to a WebRTC note or ping. */
   private requestSeq = 0;
   /**
@@ -223,6 +272,7 @@ export class TelenowCall {
 
   async start(): Promise<void> {
     this.ended = false;
+    this.begun = false;
     this.onState?.('connecting');
     const sess = await this.initSession();
     // Transport is chosen by the agent's config. WebRTC connects via LiveKit;
@@ -233,11 +283,18 @@ export class TelenowCall {
     }
     const { sessionId, websocketUrl } = sess;
     if (!websocketUrl) throw new Error('TelenowCall: session missing websocketUrl');
-    await Native.startPlayback(24000);
+    await Native.startPlayback(PLAY_RATE);
 
     this.socket = new ReconnectingSocket({
       url: websocketUrl,
-      hello: () => JSON.stringify({ event: 'start', sessionId }),
+      // The server ends a call when its line is lost, unless the app says that it comes back. A person's own call is
+      // not kept: the other side would hear nothing meanwhile.
+      hello: () => {
+        const again = this.begun;
+        this.begun = true;
+        const keeps = sess.callMode !== 'manual';
+        return JSON.stringify({ event: 'start', sessionId, ...(keeps && { reconnectable: true }), ...(keeps && again && { resume: true }) });
+      },
       onMessage: (data) => this.handle(data),
       policy: this.opts.reconnect,
       WebSocketImpl: WebSocket, // RN global
@@ -248,6 +305,7 @@ export class TelenowCall {
           this.onState?.('live');
         } else if (s === 'reconnecting') {
           // A reply to a frame sent on the dropped socket can no longer arrive.
+          this.heard = false;
           this.failPending('connection_lost');
           this.onState?.('reconnecting');
         } else if (s === 'connecting') {
@@ -280,7 +338,8 @@ export class TelenowCall {
     this.errSub = emitter.addListener('TelenowAudioError', (msg: string) => {
       console.warn(`TelenowCall: capture error — ${msg}`);
       this.onState?.('error');
-      this.teardown();
+      // The server would go on with the call.
+      this.stop();
     });
   }
 
@@ -310,8 +369,11 @@ export class TelenowCall {
       throw new Error('TelenowCall: WebRTC session missing livekitUrl/token');
     }
     let lk: any;
+    // The room itself is LiveKit's own client's; the React Native package has only what is native under it.
+    let client: any;
     try {
       lk = await import('@livekit/react-native');
+      client = await import('livekit-client');
     } catch (e: any) {
       throw new Error(
         'WebRTC transport requires @livekit/react-native (a native module). ' +
@@ -325,9 +387,10 @@ export class TelenowCall {
     }
     await lk.AudioSession.startAudioSession();
     this.lkAudio = lk.AudioSession;
-    const room = new lk.Room();
+    const { Room, RoomEvent } = client;
+    const room = new Room();
     this.lkRoom = room;
-    room.on(lk.RoomEvent.DataReceived, (payload: Uint8Array) => {
+    room.on(RoomEvent.DataReceived, (payload: Uint8Array) => {
       // Transcripts and the replies to notes and pings over the data channel — the same JSON the
       // WS path delivers, settling the same queue.
       let m: any;
@@ -337,16 +400,48 @@ export class TelenowCall {
         return;
       }
       if (m.event === 'transcript') this.onTranscript?.(String(m.role ?? ''), String(m.text ?? ''));
+      else if (m.event === 'page_may' || m.event === 'page_act') this.help?.hear(m);
       else this.settleReply(m);
     });
-    room.on(lk.RoomEvent.Disconnected, () => this.teardown());
+    // The agent speaks into the room only once the server's side is in it.
+    room.on(RoomEvent.TrackSubscribed, () => this.serverListens());
+    room.on(RoomEvent.Disconnected, () => this.teardown());
     await room.connect(sess.livekitUrl, sess.token);
     await room.localParticipant.setMicrophoneEnabled(true);
     // Remote agent audio plays through the native AudioSession automatically.
     this.onState?.('live');
   }
 
+  private serverListens(): void {
+    this.heard = true;
+    this.help?.listens();
+  }
+
+  /** For `<AgentHelp>`. Gives back what takes it off again. */
+  attachHelp(help: CallHelp): () => void {
+    this.help?.ended();
+    this.help = help;
+    if (this.heard) help.listens();
+    return () => {
+      if (this.help === help) this.help = undefined;
+      help.ended();
+    };
+  }
+
+  /** For `<AgentHelp>`: about the screen, to the server. What cannot be sent now is lost. */
+  sendHelp(message: object): void {
+    if (this.lkRoom) {
+      Promise.resolve()
+        .then(() => this.lkRoom?.localParticipant.publishData(utf8Encode(JSON.stringify(message)), { reliable: true, topic: SCREEN_TOPIC }))
+        .catch(() => undefined);
+    } else {
+      this.socket?.send(JSON.stringify(message));
+    }
+  }
+
   stop(): void {
+    // Without it the server would take this for a lost line, and wait for us.
+    this.socket?.send('{"event":"stop"}');
     if (this.socket) this.socket.close(); // → onState('closed') → teardown
     else this.teardown();
   }
@@ -445,6 +540,8 @@ export class TelenowCall {
     if (this.ended) return;
     this.ended = true;
     this.failPending('call_ended');
+    this.heard = false;
+    this.help?.ended();
     this.micSub?.remove();
     this.micSub = undefined;
     this.errSub?.remove();
@@ -471,7 +568,7 @@ export class TelenowCall {
     this.onState?.('ended');
   }
 
-  private async initSession(): Promise<{ sessionId: string; websocketUrl: string }> {
+  private async initSession(): Promise<{ sessionId: string; websocketUrl: string; callMode?: string }> {
     if (this.opts.session) return this.opts.session;
     const base = (this.opts.baseUrl ?? '').replace(/\/+$/, '');
     const url = this.opts.publicSlug
@@ -482,7 +579,7 @@ export class TelenowCall {
     const res = await fetch(url, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ variables: this.opts.variables ?? {} }),
+      body: JSON.stringify({ variables: this.opts.variables ?? {}, ...(this.opts.appHelp && !this.opts.publicSlug ? { appHelp: true, app: thisApp() } : {}) }),
     });
     const j = await res.json();
     if (!j.success) throw new Error(j.error ?? 'session init failed');
@@ -506,7 +603,8 @@ export class TelenowCall {
       // Track how long the queued agent audio will keep playing (halfDuplex gate).
       const durMs = (pcm.length / rate) * 1000;
       this.playUntil = Math.max(this.playUntil, Date.now()) + durMs;
-      Native.playPcm(bytesToBase64(int16ToLEBytes(pcm)), rate);
+      const voice = rate === PLAY_RATE ? pcm : float32ToInt16(resampleFloat32(int16ToFloat32(pcm), rate, PLAY_RATE));
+      Native.playPcm(bytesToBase64(int16ToLEBytes(voice)), PLAY_RATE);
     } else if (m.event === 'clear') {
       // Barge-in: drop queued agent audio immediately.
       this.clock = 0;
@@ -518,6 +616,10 @@ export class TelenowCall {
       this.socket?.send(JSON.stringify({ event: 'pong', t: m.t }));
     } else if (m.event === 'transcript') {
       this.onTranscript?.(String(m.role), String(m.text));
+    } else if (m.event === 'connected') {
+      this.serverListens();
+    } else if (m.event === 'page_may' || m.event === 'page_act') {
+      this.help?.hear(m);
     } else if (m.event === 'session_end') {
       this.stop();
     } else {

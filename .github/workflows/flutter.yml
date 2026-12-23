@@ -1,0 +1,88 @@
+# The iPhone part of the Flutter package needs a Mac to be built. The example app makes two calls with sound on a simulator,
+# with a stand-in for the server.
+name: Flutter on iPhone
+on:
+  push:
+    paths: ['flutter/**', '.github/workflows/flutter.yml']
+  pull_request:
+    paths: ['flutter/**', '.github/workflows/flutter.yml']
+permissions:
+  contents: read
+concurrency:
+  group: flutter-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  iphone:
+    # Intel: there are not always enough of the newer ones.
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # Flutter takes a package's iPhone part in one of these two ways, as the app has it.
+        with: [cocoapods, swift-package-manager]
+    steps:
+      - uses: actions/checkout@v4
+      - name: The three packages have the same sound
+        run: |
+          cmp swift/Sources/TelenowSDK/Sound.swift flutter/ios/telenow/Sources/telenow/Sound.swift
+          cmp swift/Sources/TelenowSDK/Sound.swift react-native/ios/Sound.swift
+          cmp swift/Sources/TelenowSDK/ThisApp.swift flutter/ios/telenow/Sources/telenow/ThisApp.swift
+          cmp swift/Sources/TelenowSDK/ThisApp.swift react-native/ios/ThisApp.swift
+      - name: Flutter
+        run: |
+          git clone -q --depth 1 -b stable https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP/flutter/bin:$PATH"
+          flutter config --no-analytics ${{ matrix.with == 'cocoapods' && '--no-enable-swift-package-manager' || '--enable-swift-package-manager' }}
+          flutter --version
+      - name: The app, as the README says
+        run: |
+          cd flutter/example
+          flutter create --platforms=ios --project-name clinic .
+          /usr/libexec/PlistBuddy -c 'Add :NSMicrophoneUsageDescription string To talk with the clinic.' ios/Runner/Info.plist
+          # The app with its test in it.
+          flutter build ios --simulator --debug --target integration_test/call_test.dart
+      - name: A phone
+        timeout-minutes: 15
+        run: |
+          phone=$(xcrun simctl list devices available | grep -oE 'iPhone [0-9]+ \([0-9A-F-]{36}\)' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          echo "phone=$phone" >> "$GITHUB_ENV"
+          xcrun simctl boot "$phone" && xcrun simctl bootstatus "$phone" -b > /dev/null
+      - name: Two calls, three times
+        timeout-minutes: 25
+        run: |
+          cd flutter/example/build/ios/iphonesimulator
+          app=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' Runner.app/Info.plist)
+          for time in 1 2 3; do
+            echo "== $time"
+            xcrun simctl install "$phone" Runner.app
+            xcrun simctl privacy "$phone" grant microphone "$app"
+            xcrun simctl launch --console "$phone" "$app" > /tmp/said.txt 2>&1 &
+            console=$!
+            until=$((SECONDS + 150))
+            while [ $SECONDS -lt $until ] && kill -0 $console 2> /dev/null && ! grep -qE 'All tests passed|Some tests failed' /tmp/said.txt; do sleep 1; done
+            kill -0 $console 2> /dev/null || echo 'The app is gone.'
+            cat /tmp/said.txt
+            grep -q 'All tests passed' /tmp/said.txt
+            xcrun simctl terminate "$phone" "$app"
+            xcrun simctl uninstall "$phone" "$app"
+          done
+      - name: Why it did not work
+        if: failure()
+        run: |
+          pid=$(pgrep -f Runner.app/Runner | head -1) || true
+          if [ -n "$pid" ]; then
+            xcrun simctl io "$phone" screenshot /tmp/screen.png && sips -Z 360 -s format jpeg -s formatOptions 50 /tmp/screen.png --out /tmp/screen.jpg > /dev/null
+            echo "picture screen $(base64 -i /tmp/screen.jpg | tr -d '\n')"
+            sample "$pid" 2 -file /tmp/sample.txt > /dev/null && head -120 /tmp/sample.txt
+          fi
+          echo '-- the system'
+          xcrun simctl spawn "$phone" log show --last 6m --style compact --predicate "process IN {'runningboardd', 'SpringBoard', 'tccd', 'launchd_sim', 'installcoordinationd'} AND eventMessage CONTAINS 'com.example.clinic'" 2> /dev/null | grep -iE 'terminat|exit|kill|crash|signal|denied|refus' | cut -c1-600 | tail -30 || true
+          echo '-- the app'
+          xcrun simctl spawn "$phone" log show --last 6m --style compact --predicate "process == 'Runner'" 2> /dev/null | grep -E ' (E|F) |xception|ssert|atal|flutter:' | cut -c1-400 | tail -60 || true
+          sleep 45
+          ls ~/Library/Logs/DiagnosticReports || true
+          for one in ~/Library/Logs/DiagnosticReports/*Runner*; do
+            if [ -e "$one" ]; then head -c 9000 "$one"; fi
+          done

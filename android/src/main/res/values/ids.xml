@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Where a view keeps what the app has said of it for the agent. -->
+    <item name="telenow_says" type="id" />
+</resources>

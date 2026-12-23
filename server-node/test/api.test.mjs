@@ -71,6 +71,16 @@ test('calls.createWeb forwards a per-call firstResponse opener override', async 
   });
 });
 
+test('calls.createWeb says that the app can show the agent its screen', async () => {
+  const { calls, fetchImpl } = capture({ sessionId: 's4', websocketUrl: 'wss://api.example/ws/web-agent' });
+  const tn = new Telenow({ apiKey: 'k', baseUrl: 'https://api.example', fetch: fetchImpl });
+  await tn.calls.createWeb({ agentId: 'a1', appHelp: true });
+  assert.deepEqual(JSON.parse(calls[0].init.body), { agentId: 'a1', appHelp: true });
+  const app = { platform: 'ios', id: 'com.lotusclinic.app', name: 'Lotus Clinic', version: '2.4.0' };
+  await tn.calls.createWeb({ agentId: 'a1', appHelp: true, app });
+  assert.deepEqual(JSON.parse(calls[1].init.body), { agentId: 'a1', appHelp: true, app }, 'and which one');
+});
+
 test('calls.createManual posts init-web-call in manual mode and omits absent fields', async () => {
   const { calls, fetchImpl } = capture({
     sessionId: 'm1',

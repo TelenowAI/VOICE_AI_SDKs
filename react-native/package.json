@@ -1,6 +1,6 @@
 {
   "name": "@telenow/react-native",
-  "version": "0.1.5",
+  "version": "0.2.0",
   "description": "Telenow voice AI SDK for React Native — real-time AI voice agent calls on iOS & Android: native voice-communication audio (hardware echo cancellation), live transcripts, barge-in, auto-reconnect.",
   "type": "module",
   "main": "./dist/index.js",
@@ -12,11 +12,16 @@
       "types": "./dist/index.d.ts",
       "react-native": "./src/index.ts",
       "import": "./dist/index.js"
+    },
+    "./help": {
+      "types": "./dist/help/index.d.ts",
+      "default": "./dist/help/index.js"
     }
   },
   "files": [
     "dist",
     "src",
+    "help",
     "android",
     "ios",
     "telenow-react-native.podspec",
@@ -30,7 +35,8 @@
   },
   "dependencies": {
     "@livekit/react-native": "^2.11.1",
-    "@livekit/react-native-webrtc": "^144.1.1"
+    "@livekit/react-native-webrtc": "^144.1.1",
+    "livekit-client": "^2.20.0"
   },
   "peerDependencies": {
     "@telenow/client": "^0.1.0",
@@ -39,6 +45,8 @@
   },
   "devDependencies": {
     "@telenow/client": "file:../client-web",
+    "@types/react": "^19.3.4",
+    "react-test-renderer": "^19.3.1",
     "typescript": "^5.6.2"
   },
   "keywords": [

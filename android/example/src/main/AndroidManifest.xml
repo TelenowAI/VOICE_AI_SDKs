@@ -1,0 +1,17 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- `usesCleartextTraffic` is for `start-call.mjs` on your computer only. An app for others asks its own server, over https. -->
+    <application
+        android:label="Lotus Clinic"
+        android:theme="@style/Clinic"
+        android:usesCleartextTraffic="true">
+        <activity
+            android:name=".ClinicActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

@@ -50,12 +50,12 @@ class Room {
 }
 mock.module('@livekit/react-native', {
   namedExports: {
-    Room,
-    RoomEvent: { DataReceived: 'DataReceived', Disconnected: 'Disconnected' },
     AudioSession: { startAudioSession: async () => {}, stopAudioSession: async () => {} },
     registerGlobals: () => {},
   },
 });
+
+mock.module('livekit-client', { namedExports: { Room, RoomEvent: { DataReceived: 'DataReceived', Disconnected: 'Disconnected', TrackSubscribed: 'TrackSubscribed' } } });
 
 const { TelenowCall, TelenowContextError } = await import('../dist/index.js');
 
@@ -85,6 +85,23 @@ test('WebRTC: a note and a ping go on tn-context, reliably, and the replies sett
   room.emit({ event: 'context_rejected', key: null, reason: 'disabled' });
   await assert.rejects(refused, (e) => e instanceof TelenowContextError && e.reason === 'disabled');
   call.stop();
+});
+
+test('WebRTC: help on the screen goes on tn-page, once the server is in the room', async () => {
+  const { call, room } = await rtcCall();
+  const heard = [];
+  const off = call.attachHelp({ listens: () => call.sendHelp({ event: 'page_can', can: [], app: true }), hear: (m) => heard.push(m), ended: () => heard.push('ended') });
+  await tick();
+  assert.deepEqual(room.published, []);
+  room.handlers.TrackSubscribed();
+  await tick();
+  assert.deepEqual(room.published, [{ msg: { event: 'page_can', can: [], app: true }, options: { reliable: true, topic: 'tn-page' } }]);
+  room.emit({ event: 'page_may', may: ['show'] });
+  call.stop();
+  call.sendHelp({ event: 'page', page: 'x' });
+  await tick();
+  assert.deepEqual([heard, room.published.length], [[{ event: 'page_may', may: ['show'] }, 'ended'], 1]);
+  off();
 });
 
 test('WebRTC: a publish that fails rejects that send alone; the next reply settles the next send', async () => {

@@ -1,0 +1,74 @@
+# The iPhone part of the React Native package needs a Mac to be built. The example app makes two calls with sound on a
+# simulator, with a stand-in for the server (`react-native/example/check.mjs`).
+name: React Native on iPhone
+on:
+  push:
+    paths: ['react-native/**', '.github/workflows/react-native.yml']
+  pull_request:
+    paths: ['react-native/**', '.github/workflows/react-native.yml']
+permissions:
+  contents: read
+concurrency:
+  group: react-native-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  iphone:
+    # Intel: there are not always enough of the newer ones.
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        # They build a package's iPhone part in different ways.
+        react-native: [latest, '0.79.7']
+    steps:
+      - uses: actions/checkout@v4
+      - name: The three packages have the same sound
+        run: |
+          cmp swift/Sources/TelenowSDK/Sound.swift flutter/ios/telenow/Sources/telenow/Sound.swift
+          cmp swift/Sources/TelenowSDK/Sound.swift react-native/ios/Sound.swift
+          cmp swift/Sources/TelenowSDK/ThisApp.swift flutter/ios/telenow/Sources/telenow/ThisApp.swift
+          cmp swift/Sources/TelenowSDK/ThisApp.swift react-native/ios/ThisApp.swift
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The app, as the README says
+        run: |
+          cd "$RUNNER_TEMP"
+          "$GITHUB_WORKSPACE/react-native/example/make-app.sh" ${{ matrix.react-native }}
+          cd Clinic
+          /usr/libexec/PlistBuddy -c 'Add :NSMicrophoneUsageDescription string To talk with the clinic.' ios/Clinic/Info.plist
+          cd ios && pod install
+      - name: Build it
+        run: |
+          cd "$RUNNER_TEMP/Clinic/ios"
+          xcodebuild -workspace Clinic.xcworkspace -scheme Clinic -configuration Release -sdk iphonesimulator -derivedDataPath build ARCHS=x86_64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/build.txt" 2>&1 || {
+            grep -nE 'error:|BUILD FAILED|TelenowAudio' "$RUNNER_TEMP/build.txt" | cut -c1-400 | tail -60; exit 1; }
+          grep -E 'Telenow.*warning:' "$RUNNER_TEMP/build.txt" | sort -u || true
+      - name: Two calls on a simulator
+        timeout-minutes: 30
+        run: |
+          cd "$RUNNER_TEMP/Clinic"
+          mkdir -p /tmp/shots
+          app=$(find ios/build/Build/Products -name Clinic.app | head -1)
+          phone=$(xcrun simctl list devices available | grep -oE 'iPhone [0-9]+ \([0-9A-F-]{36}\)' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$phone" && xcrun simctl bootstatus "$phone" -b > /dev/null
+          xcrun simctl install "$phone" "$app"
+          xcrun simctl privacy "$phone" grant microphone org.reactjs.native.example.Clinic
+          node "$GITHUB_WORKSPACE/react-native/example/check.mjs" iphone /tmp/shots &
+          check=$!
+          sleep 2
+          xcrun simctl launch "$phone" org.reactjs.native.example.Clinic
+          wait $check
+      - name: Why the app stopped
+        if: failure()
+        run: |
+          sleep 10
+          for one in ~/Library/Logs/DiagnosticReports/*Clinic*; do
+            if [ -e "$one" ]; then head -c 6000 "$one"; fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: what-the-user-sees-${{ matrix.react-native }}
+          path: /tmp/shots

@@ -3,6 +3,14 @@
 All notable changes to `@telenow/server` are documented here.
 This project adheres to [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+### Added
+- **`calls.createWeb` takes `appHelp`**: the call is made in your mobile app, and the agent
+  helps on its screens (`@telenow/react-native/help`).
+- **`calls.createWeb` takes `app`** beside it: which app that is, for the agent's list of connected
+  apps. The app knows it (`thisApp()` of `@telenow/react-native`).
+
 ## [0.1.5] - 2026-10-10
 
 ### Fixed

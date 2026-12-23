@@ -69,12 +69,16 @@ tn.webhooks.verify(rawBody, sigHeader, secret);            // inbound webhook
 ## Tier 4 — native, on device
 | SDK | Test |
 |---|---|
-| Swift | `cd sdk/swift && swift build`; add to an iOS app, grant mic, real call |
-| Android | `./gradlew` build + run on a device (RECORD_AUDIO) |
-| Flutter | `flutter run` in an app that depends on the plugin |
-| React Native | add `@telenow/react-native` to an RN app, `pod install` / gradle |
+| Swift | `cd sdk/swift && swift test`; then `swift/example` on an iPhone |
+| Android | `cd sdk/android && ./gradlew :testDebugUnitTest :example:testDebugUnitTest`; then `android/example` on a phone |
+| Flutter | `cd sdk/flutter && flutter test`; then `flutter/example` on a phone |
+| React Native | `cd sdk/react-native && npm test`; then `react-native/example` on a phone |
 
-(Native audio can't be tested headlessly — needs a real mic + device.)
+On GitHub, a simulated iPhone runs these: the clinic app of Swift, and two calls with sound in the clinic apps of Flutter and
+React Native (`.github/workflows/`). An Android emulator runs the two calls of React Native. They show that the app builds,
+that no sound stops it, that the microphone delivers in both calls, and that the help works; on Android also that an
+interruption silences the agent at once, and that the microphone is off after the call. How it sounds, and whether the agent
+hears itself, needs a real phone.
 
 ## What each tier needs
 | | backend running | backend patches | device |

@@ -513,6 +513,13 @@ paths:
                     session. When set (non-blank) the agent speaks this text
                     first instead of its saved opener (e.g. a personalized
                     `"Hi {name}!"`). Variables resolve against `variables`.
+                appHelp:
+                  type: boolean
+                  default: false
+                  description: >
+                    Agent mode: the call is made in your mobile app, which can show the agent the
+                    screen the user is on. The agent helps there as far as "Help in your mobile
+                    app" in its Publish settings allows; without that, nothing changes.
       responses:
         '200':
           description: Session ready

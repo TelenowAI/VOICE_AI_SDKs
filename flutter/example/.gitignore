@@ -1,0 +1,10 @@
+# Made by `flutter create`: see README.md.
+/android/
+/ios/
+/linux/
+/.metadata
+/analysis_options.yaml
+/test/
+.dart_tool/
+build/
+pubspec.lock

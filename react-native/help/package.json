@@ -1,0 +1,4 @@
+{
+  "main": "../dist/help/index.js",
+  "types": "../dist/help/index.d.ts"
+}

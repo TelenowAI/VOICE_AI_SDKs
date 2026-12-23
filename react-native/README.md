@@ -35,9 +35,8 @@ cd ios && pod install        # autolinks the native TelenowAudio module
      <key>NSMicrophoneUsageDescription</key>
      <string>Voice calls with our assistant</string>
      ```
-   - **Android** — `<uses-permission android:name="android.permission.RECORD_AUDIO" />`
-     in the manifest **and** request it at runtime (`PermissionsAndroid.request`)
-     before `start()`.
+   - **Android** — request it at runtime (`PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO)`)
+     before `start()`. The package declares it in the manifest.
 
 ## Quickstart
 
@@ -68,6 +67,7 @@ call.stop();
 | `publicSlug` | `string` | Published agent, no auth. |
 | `token` | `string` | Ephemeral client token (`Authorization: Bearer`). |
 | `baseUrl` | `string` | API origin (default `''`; set `https://api.telenow.ai`). |
+| `appHelp` | `boolean` | With a `token`: this app shows the agent its screen. See [Help on the screen](#help-on-the-screen). With a `session`, your backend says it. |
 | `variables` | `Record<string,string>` | [Context variables](https://telenow.ai/docs/context-variables) for the agent prompt. |
 | `uplinkEncoding` | `'mulaw' \| 'pcm16'` | Default `'mulaw'` (8 kHz) — what the platform decodes. Keep it. |
 | `audio` | `{ echoCancellation?, noiseSuppression?, autoGainControl? }` | Voice-processing toggles, defaults `true / true / true`. Android: `AcousticEchoCanceler` / `NoiseSuppressor` / `AutomaticGainControl` effects (hardware-dependent) — AGC on so a quiet/far-field mic can still barge in. iOS: AEC + NS + AGC ride together via the input node's Voice-Processing I/O (enabled by the SDK), so the AGC flag is a no-op there. |
@@ -116,9 +116,119 @@ Test on a real device, or switch to `halfDuplex`.
 - **Barge-in** — interrupting the agent flushes queued audio instantly
   (native `clearPlayback`).
 - **Reconnect** — drops retry with exponential backoff while audio keeps
-  running; `reconnecting` → `live`.
+  running; `reconnecting` → `live`. The same call goes on when the line is back
+  within 20 seconds, with all that was said (0.2 or later).
 - **Latency pings** — answered automatically so dashboard analytics show real
   round-trip times.
+
+## Help on the screen
+
+During a call the agent can see the screen the user is on and help there: it puts a ring around the right
+button, fills in a form while the user speaks, and opens another screen. It needs three things.
+
+**1. The owner of the agent turns it on:** agent → **Publish** → **Help in your mobile app**. There you also
+choose what the agent may do: highlight, scroll, fill in, select, press, open a screen.
+
+**2. Start the call as one of your app:** your backend calls `calls.createWeb({ agentId, appHelp: true })`
+(Python: `init_web_call(agent_id, app_help=True)`). With a client token, pass `appHelp: true` to `TelenowCall`
+instead. It does not work with a `publicSlug`: anyone can start such a call.
+
+The agent's owner sees which apps have connected. With a client token the SDK says by itself which app this is. When your
+backend starts the call, send it `thisApp()` from the app, and pass that on as `app` beside `appHelp`.
+
+**3. Show the agent your app:** put `<AgentHelp>` around it, and take these parts from us in place of React
+Native's own. They look and work the same, with and without a call.
+
+```diff
+- import { Button, FlatList, Modal, Pressable, ScrollView, Switch, Text, TextInput } from 'react-native';
++ import { Button, FlatList, Modal, Pressable, ScrollView, Switch, Text, TextInput } from '@telenow/react-native/help';
+```
+
+`SectionList`, `TouchableOpacity` and `TouchableHighlight` are there too. The agent sees only what is made of
+these parts, so you can begin with one screen.
+
+```tsx
+import { AgentHelp, AgentScreen } from '@telenow/react-native/help';
+import { createNavigationContainerRef, NavigationContainer, useIsFocused } from '@react-navigation/native';
+
+const navigation = createNavigationContainerRef();
+// Your screens, by the names your users know them by. Leave out what the agent must not open.
+const SCREENS = { Home: 'Home', Book: 'Book a visit', Visits: 'My bookings' };
+
+function Seen({ route, children }) {
+  return <AgentScreen name={SCREENS[route.name] ?? route.name} active={useIsFocused()}>{children}</AgentScreen>;
+}
+
+<AgentHelp
+  call={call}                       // the TelenowCall, or null
+  screens={[
+    { name: 'Home' },
+    { name: 'Book a visit', about: 'choose a doctor and a time' },
+    { name: 'My bookings', about: 'your visits, and how to cancel one', login: !user },
+  ]}
+  open={(name) => navigation.navigate(Object.keys(SCREENS).find((one) => SCREENS[one] === name))}
+>
+  <NavigationContainer ref={navigation}>
+    <Stack.Navigator screenLayout={({ route, children }) => <Seen route={route}>{children}</Seen>}>
+      …
+    </Stack.Navigator>
+  </NavigationContainer>
+</AgentHelp>
+```
+
+With `login: true` the agent knows that the user has to log in first, and says so. `screenLayout` needs React
+Navigation 7; with another navigation, put `<AgentScreen name active>` around each screen yourself. A navigator that
+only holds other navigators needs none.
+
+To see it work first: [`example/`](https://github.com/TelenowAI/VOICE_AI_SDKs/tree/main/react-native/example) is a small
+clinic app for your own phone, with a list of what to try.
+
+### What the user sees
+
+A line under the app says "I can see this screen and help you on it.", with a **Stop** button. After Stop the agent
+no longer sees the screen for the rest of the call. Give the line your user's language with `words={{ on, off, stop }}`, and
+the free space at the window's edges with `insets={useSafeAreaInsets()}`. To show it your own way, set `note={false}` and use
+`const { state, stop } = useAgentHelp()`. Please keep a way to stop it.
+
+### What the agent never gets
+
+- **Passwords, card numbers and one-time codes**: it can point at the field, and the user types. A field is
+  private when it has `secureTextEntry`, a matching `autoComplete` or `textContentType`, or a name that says so.
+- **What the user has typed**: it only knows whether a field is empty or filled.
+- **What is in `<AgentPrivate>`**: use it for data the agent has no need to know, for example a balance.
+- No code of the agent's runs in your app.
+
+### Names and other parts
+
+The agent speaks of a part by its `agentLabel`, else its `accessibilityLabel`, else the words on it (a field: its
+`placeholder`). A button with only an icon needs one of the first two. Headings are known by
+`accessibilityRole="header"`, messages by `accessibilityRole="alert"` or `accessibilityLiveRegion`.
+
+Parts of a UI library: wrap them once, and use the result everywhere.
+
+```tsx
+import { agentField, agentPress, agentScroll, agentSwitch } from '@telenow/react-native/help';
+export const Field = agentField(PaperTextInput);               // has value / onChangeText
+export const PayButton = agentPress(PaperButton, { box: true }); // has onPress; box: put a View around it
+```
+
+Anything else, for example a list to choose from that you have built yourself:
+
+```tsx
+<AgentPart label="Doctor" options={['Dr Rao', 'Dr Iyer']} value={doctor} onChoose={setDoctor}>
+  <DoctorPicker value={doctor} onChange={setDoctor} />
+</AgentPart>
+```
+
+Instead of `options` it takes `onPress`, or `value` with `onFill`, or `checked` with `onCheck`.
+
+### Good to know
+
+- React Native's `Alert`, share sheets and other windows of the phone are not seen. For a question the agent should help
+  with, use a `Modal` from `@telenow/react-native/help`.
+- Of a long list the agent sees the rows that are drawn, and scrolls to see more.
+- While the app is in the background, the agent does nothing on it.
+- A website inside your app (`WebView`) is not seen.
 
 ## WebRTC transport (native setup required)
 
@@ -151,8 +261,8 @@ remote agent audio plays through the native audio session automatically.
 
 ```
 JS  : session init → ReconnectingSocket → μ-law/PCM codecs → jitter buffer
-iOS : AVAudioEngine mic tap + AVAudioPlayerNode      (ios/TelenowAudio.swift)
-Andr: AudioRecord(VOICE_COMMUNICATION) + AudioTrack  (android/.../TelenowAudioModule.kt)
+iOS : AVAudioEngine mic tap + AVAudioPlayerNode      (ios/Sound.swift)
+Andr: AudioRecord(VOICE_COMMUNICATION) + AudioTrack  (android/.../Sound.kt)
 ```
 
 The native module (`TelenowAudio`) is autolinked via the bundled podspec and
@@ -163,7 +273,7 @@ The native module (`TelenowAudio`) is autolinked via the bundled podspec and
 | Symptom | Fix |
 |---|---|
 | `TelenowAudio is null` / invariant violation | Autolinking didn't run: re-run `pod install` (iOS) / a clean Gradle sync (Android), then rebuild the app — a JS-only reload isn't enough after install. |
-| Silent call on Android | `RECORD_AUDIO` runtime permission wasn't granted before `start()`. |
+| The call ends at once with the state `error` | The app may not use the microphone: on Android, `RECORD_AUDIO` wasn't granted before `start()`. |
 | Silent call on iOS simulator | Test audio on a **real device**; simulator audio routing is unreliable. |
 | Agent transcribes itself / "Hello?" loops / "didn't catch that" while frames flow | Echo: the agent's voice loops back into the mic. **Emulators have no echo cancellation** — use a real device or set `turnTaking: 'halfDuplex'`. |
 | User speech only reaches −40…−60 dBFS (`onLevel`) | Mic gain too low — OS mic privacy toggle, distant mic, or emulator host audio. Surface a "speak closer" hint off `onLevel`. |
@@ -177,6 +287,8 @@ The native module (`TelenowAudio`) is autolinked via the bundled podspec and
 2. Two-way audio, mute/unmute, barge-in (interrupt mid-sentence).
 3. Toggle Wi-Fi off/on briefly — expect `reconnecting` → `live`.
 4. Speakerphone — the agent must not hear itself.
+5. With [help on the screen](#help-on-the-screen): ask the agent to fill in a form (also with the keyboard open), to
+   press a button in a `Modal`, and to open another screen. Then press **Stop**. Check that the ring sits on the right part.
 
 ---
 
