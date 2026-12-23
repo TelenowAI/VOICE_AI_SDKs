@@ -16,7 +16,7 @@ class TelenowAudio: RCTEventEmitter {
 
   override func supportedEvents() -> [String]! { ["TelenowMicFrame", "TelenowAudioError"] }
   @objc override static func requiresMainQueueSetup() -> Bool { true }
-  override var methodQueue: DispatchQueue! { .main }
+  override var methodQueue: DispatchQueue { .main }
 
   /// The app is loaded anew.
   override func invalidate() {
@@ -89,13 +89,16 @@ class TelenowAudio: RCTEventEmitter {
 
   private func resample(_ samples: [Int16], from: Double, to: Double) -> [Int16] {
     guard from > 0, from != to, !samples.isEmpty else { return samples }
-    let step = from / to
-    return (0..<max(1, Int(Double(samples.count) / step))).map { i in
+    let step = from / to, last = samples.count - 1
+    let count = max(1, Int(Double(samples.count) / step))
+    var voice = [Int16](repeating: 0, count: count)
+    for i in 0..<count {
       let place = Double(i) * step
-      let first = min(Int(place), samples.count - 1)
-      let next = min(first + 1, samples.count - 1)
-      let between = place - Double(first)
-      return Int16((Double(samples[first]) * (1 - between) + Double(samples[next]) * between).rounded())
+      let first = min(Int(place), last)
+      let one = Double(samples[first]), next = Double(samples[min(first + 1, last)])
+      let between = min(1, place - Double(first))
+      voice[i] = Int16(one + (next - one) * between)
     }
+    return voice
   }
 }

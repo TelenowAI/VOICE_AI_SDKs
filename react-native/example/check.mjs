@@ -7,7 +7,8 @@ import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 
-const { WebSocketServer } = createRequire(`${process.cwd()}/`)('ws');
+// React Native brings it along.
+const { Server: WebSocketServer } = createRequire(`${process.cwd()}/`)('ws');
 const pictures = process.argv[2];
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
