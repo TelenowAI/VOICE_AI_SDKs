@@ -20,7 +20,9 @@ internal object Androidx {
 
     fun isLazy(view: View) = list?.isInstance(view) == true
 
-    fun titleOf(view: View): CharSequence? = if (bar?.isInstance(view) == true) (view as Toolbar).title else null
+    fun isToolbar(view: View): Boolean = bar?.isInstance(view) == true
+
+    fun titleOf(view: View): CharSequence? = if (isToolbar(view)) (view as Toolbar).title else null
 
     /** `false`: it is none of these. */
     fun glide(view: View, x: Int, y: Int): Boolean {

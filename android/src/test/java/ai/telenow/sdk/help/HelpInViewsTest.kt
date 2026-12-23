@@ -214,6 +214,15 @@ class HelpInViewsTest {
         assertEquals(listOf("agree true", "remind true", "Evening", "pain 7 true", "guests 3"), said)
     }
 
+    /** ★ A field right under the title of the screen keeps its own name. */
+    @Test fun underTheTitle() {
+        show {
+            addView(Toolbar(context).apply { title = "Your details"; minimumHeight = 0 })
+            addView(EditText(context).apply { hint = "Full name" })
+        }
+        has("Screen: Your details", "field \"Full name\" empty")
+    }
+
     @Test fun dayAndTime() {
         lateinit var day: DatePicker
         lateinit var time: TimePicker

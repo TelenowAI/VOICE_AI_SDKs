@@ -88,13 +88,15 @@ internal class ViewReader {
     private fun childrenOf(view: View) = if (view is ViewGroup) (0 until view.childCount).map(view::getChildAt) else emptyList()
 
     /** The words, which name the fields beside them: needed before the first part is read. */
-    private fun gather(view: View) {
+    private fun gather(view: View, inBar: Boolean = false) {
         if (!isSeen(view) || view.said?.isPrivate == true) return
         if (Androidx.isCompose(view)) labels += ComposeReader.labelsIn(view)
         if (view is TextView && view !is EditText && !view.text.isNullOrBlank()) {
-            labels += Label(view.text.toString(), boxOf(view), view, view !is Button && !isPressed(view) && !isHeading(view))
+            labels += Label(view.text.toString(), boxOf(view), view, !inBar && view !is Button && !isPressed(view) && !isHeading(view))
         }
-        childrenOf(view).forEach(::gather)
+        // The title of the screen may stand right above a field, and does not name it.
+        val bar = inBar || view is Toolbar || Androidx.isToolbar(view)
+        childrenOf(view).forEach { gather(it, bar) }
     }
 
     /** [within]: it is a piece of something that is pressed as a whole, and its words are told already. */
