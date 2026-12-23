@@ -186,6 +186,11 @@ class ScreenTest {
             listOf(""""to":"down"""", """"to":"bottom"""", """"to":"down"""", """"to":"down","id":"e1"""").map { act("""{"do":"scroll",$it}""").message },
         )
         assertEquals(600f, big.offset)
+
+        big.late = 8
+        assertEquals("it is waited for", "Scrolled to the top.", act("""{"do":"scroll","to":"top"}""").message)
+        big.late = 1000
+        assertEquals("Scrolled down.", act("""{"do":"scroll","to":"bottom"}""").message)
     }
 
     @Test fun backgroundAndThrows() = runTest {

@@ -124,6 +124,8 @@ private let settled = 150 // ms
 private let opens = 2500 // ms
 /// Another screen than the wanted one that stays this long is where the app leads.
 private let elsewhere = 500 // ms
+/// A long list glides this long until its end at most.
+private let glides = 1500 // ms
 private let edge: CGFloat = 60
 
 func pause(_ ms: Int) async { try? await Task.sleep(nanoseconds: UInt64(ms) * 1_000_000) }
@@ -461,7 +463,12 @@ final class Screen {
         if to == end { area.scrollToEnd(ahead: ahead) } else { area.scroll(by: (ahead ? 0.8 : -0.8) * area.box.height) }
         // A long list draws the rest only as it comes into view.
         await pause(2 * settled)
-        return area.more(ahead: ahead) ? "Scrolled \(to)." : "Scrolled to the \(end)."
+        var gone = 0
+        while to == end && area.more(ahead: ahead) && gone < glides {
+            await pause(50)
+            gone += 50
+        }
+        return area.more(ahead: ahead) ? "Scrolled \(ahead ? "down" : "up")." : "Scrolled to the \(end)."
     }
 }
 

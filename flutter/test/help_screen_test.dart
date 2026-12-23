@@ -47,11 +47,21 @@ class FakeList implements Area {
   double offset, end;
   FakeList(this.key, this.box, {this.end = 1000, this.sideways = false, this.lazy = false}) : offset = 0;
   @override
-  bool more({required bool ahead}) => ahead ? offset < end : offset > 0;
+  bool more({required bool ahead}) {
+    if (late > 0 && --late == 0) offset = _goal;
+    return ahead ? offset < end : offset > 0;
+  }
+
+  /// It glides, and is there after it was asked for this many times.
+  int late = 0;
+  double _goal = 0;
   @override
   void scrollBy(double by) => offset = (offset + by).clamp(0, end);
   @override
-  void scrollToEnd({required bool ahead}) => offset = ahead ? end : 0;
+  void scrollToEnd({required bool ahead}) {
+    _goal = ahead ? end : 0;
+    if (late == 0) offset = _goal;
+  }
 }
 
 Part button(String label, double top, {double left = 0, double height = 40, List<Area> areas = const [], bool disabled = false, bool private = false, void Function()? press, Object? key}) =>
@@ -228,6 +238,11 @@ Other screens:
     expect((await act(t, {'do': 'scroll', 'to': 'bottom'})).message, 'Scrolled to the bottom.');
     expect((await act(t, {'do': 'scroll', 'to': 'down'})).message, 'Already at the bottom.');
     expect((await act(t, {'do': 'scroll', 'to': 'down', 'id': 'e1'})).message, 'Scrolled to the bottom.');
+
+    big.late = 8;
+    expect((await act(t, {'do': 'scroll', 'to': 'top'})).message, 'Scrolled to the top.', reason: 'it is waited for');
+    big.late = 1000;
+    expect((await act(t, {'do': 'scroll', 'to': 'bottom'})).message, 'Scrolled down.');
   });
 
   testWidgets('the app in the background: nothing is done where the user does not see it; one that throws is an answer', (t) async {

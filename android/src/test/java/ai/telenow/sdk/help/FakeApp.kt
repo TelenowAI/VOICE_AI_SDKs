@@ -27,9 +27,18 @@ internal class FakeApp : AroundScreen {
 internal class FakeList(override val key: String, override val box: Box, val end: Float = 1000f, override val lazy: Boolean = false) : Area {
     override val sideways = false
     var offset = 0f
-    override fun more(ahead: Boolean) = if (ahead) offset < end else offset > 0
+    /** It glides, and is there after it was asked for this many times. */
+    var late = 0
+    private var goal = 0f
+    override fun more(ahead: Boolean): Boolean {
+        if (late > 0 && --late == 0) offset = goal
+        return if (ahead) offset < end else offset > 0
+    }
     override fun scroll(by: Float) { offset = (offset + by).coerceIn(0f, end) }
-    override fun scrollToEnd(ahead: Boolean) { offset = if (ahead) end else 0f }
+    override fun scrollToEnd(ahead: Boolean) {
+        goal = if (ahead) end else 0f
+        if (late == 0) offset = goal
+    }
 }
 
 internal fun at(top: Float, left: Float = 0f) = Box(left, top, left + 100, top + 40)

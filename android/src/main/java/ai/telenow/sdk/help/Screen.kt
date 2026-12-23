@@ -129,6 +129,8 @@ private const val AT_LATEST = 1500L // ms
 
 /** Long enough for the app to take something and draw itself anew. */
 private const val SETTLED = 150L // ms
+/** A long list glides this long until its end at most. */
+private const val GLIDES = 1500L // ms
 
 /** A new screen has come within this, or it did not open. */
 private const val OPENS = 2500L // ms
@@ -454,7 +456,12 @@ internal class Screen(private val app: AroundScreen, private val scope: Coroutin
         if (to == end) area.scrollToEnd(ahead) else area.scroll((if (ahead) 0.8f else -0.8f) * area.box.height)
         // A long list draws the rest only as it comes into view.
         delay(2 * SETTLED)
-        return if (area.more(ahead)) "Scrolled $to." else "Scrolled to the $end."
+        var gone = 0L
+        while (to == end && area.more(ahead) && gone < GLIDES) {
+            delay(50)
+            gone += 50
+        }
+        return if (area.more(ahead)) "Scrolled ${if (ahead) "down" else "up"}." else "Scrolled to the $end."
     }
 }
 

@@ -34,9 +34,17 @@ final class FakeList: Area {
     init(_ key: String, _ box: CGRect, end: CGFloat = 1000, lazy: Bool = false) {
         (self.key, self.box, self.end, self.lazy) = (key, box, end, lazy)
     }
-    func more(ahead: Bool) -> Bool { ahead ? offset < end : offset > 0 }
+    /// It glides, and is there after it was asked for this many times.
+    var late = 0, goal: CGFloat = 0
+    func more(ahead: Bool) -> Bool {
+        if late > 0 { late -= 1; if late == 0 { offset = goal } }
+        return ahead ? offset < end : offset > 0
+    }
     func scroll(by: CGFloat) { offset = min(end, max(0, offset + by)) }
-    func scrollToEnd(ahead: Bool) { offset = ahead ? end : 0 }
+    func scrollToEnd(ahead: Bool) {
+        goal = ahead ? end : 0
+        if late == 0 { offset = goal }
+    }
 }
 
 @MainActor
@@ -222,6 +230,13 @@ final class HelpScreenTests: XCTestCase {
         }
         XCTAssertEqual(said, ["Scrolled down.", "Scrolled to the bottom.", "Already at the bottom.", "Scrolled to the bottom."])
         XCTAssertEqual(big.offset, 600)
+
+        big.late = 8
+        let slow = await act(["do": "scroll", "to": "top"])
+        XCTAssertEqual(slow.message, "Scrolled to the top.", "it is waited for")
+        big.late = 1000
+        let endless = await act(["do": "scroll", "to": "bottom"])
+        XCTAssertEqual(endless.message, "Scrolled down.")
     }
 
     func testBackgroundAndThrows() async {

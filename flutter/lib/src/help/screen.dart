@@ -141,6 +141,9 @@ const _quiet = 250; // ms
 const _atLatest = 1500; // ms
 /// Long enough for the app to take something and draw itself anew.
 const _settled = 150; // ms
+
+/// A long list glides this long until its end at most.
+const _glides = 1500; // ms
 /// A new screen has come within this, or it did not open.
 const _opens = 2500; // ms
 /// Another screen than the wanted one that stays this long is where the app leads.
@@ -470,14 +473,18 @@ class Screen {
     if (area == null) throw const Refused('Nothing scrolls here: all of it is on the screen.');
     final ahead = switch (to) { 'down' || 'bottom' => true, 'up' || 'top' => false, _ => throw const Refused("Scroll 'up', 'down', 'top' or 'bottom'.") };
     if (!area.more(ahead: ahead)) return 'Already at the ${ahead ? 'bottom' : 'top'}.';
-    if (to == 'top' || to == 'bottom') {
+    final toEnd = to == 'top' || to == 'bottom';
+    if (toEnd) {
       area.scrollToEnd(ahead: ahead);
     } else {
       area.scrollBy((ahead ? 0.8 : -0.8) * area.box.height);
     }
     // A long list draws the rest only as it comes into view.
     await _wait(2 * _settled);
-    return area.more(ahead: ahead) ? 'Scrolled $to.' : 'Scrolled to the ${ahead ? 'bottom' : 'top'}.';
+    for (var gone = 0; toEnd && area.more(ahead: ahead) && gone < _glides; gone += 50) {
+      await _wait(50);
+    }
+    return area.more(ahead: ahead) ? 'Scrolled ${ahead ? 'down' : 'up'}.' : 'Scrolled to the ${ahead ? 'bottom' : 'top'}.';
   }
 }
 
