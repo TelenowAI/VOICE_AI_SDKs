@@ -23,11 +23,6 @@ jobs:
         react-native: [latest, '0.79.7']
     steps:
       - uses: actions/checkout@v4
-      - name: The phone begins to start
-        run: |
-          phone=$(xcrun simctl list devices available | grep -oE 'iPhone [0-9]+ \([0-9A-F-]{36}\)' | tail -1 | grep -oE '[0-9A-F-]{36}')
-          echo "phone=$phone" >> "$GITHUB_ENV"
-          xcrun simctl boot "$phone"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -62,7 +57,8 @@ jobs:
           cd "$RUNNER_TEMP/Clinic"
           mkdir -p /tmp/shots
           app=$(find ios/build/Build/Products -name Clinic.app | head -1)
-          xcrun simctl bootstatus "$phone" -b > /dev/null
+          phone=$(xcrun simctl list devices available | grep -oE 'iPhone [0-9]+ \([0-9A-F-]{36}\)' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$phone" && xcrun simctl bootstatus "$phone" -b > /dev/null
           xcrun simctl install "$phone" "$app"
           xcrun simctl privacy "$phone" grant microphone org.reactjs.native.example.Clinic
           node "$GITHUB_WORKSPACE/react-native/example/check.mjs" /tmp/shots &
