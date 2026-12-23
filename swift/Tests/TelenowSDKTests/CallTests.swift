@@ -37,10 +37,10 @@ final class CallTests: XCTestCase {
     var lines: [FakeLine] = []
     var states: [CallState] = []
 
-    func until(_ what: String, _ ok: () -> Bool) async {
+    // Private: Objective-C, which sees the rest of a test class, cannot have it.
+    private func until(_ what: String, _ ok: () -> Bool) async {
         for _ in 0..<300 where !ok() { await pause(10) }
-        let there = ok()
-        XCTAssertTrue(there, "never: \(what)")
+        XCTAssertTrue(ok(), "never: \(what)")
     }
 
     func call() async throws -> TelenowCall {
