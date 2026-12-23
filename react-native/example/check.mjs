@@ -15,6 +15,8 @@ const run = (...command) => execFileSync(command[0], command.slice(1), { encodin
 /** An Android phone writes down what happens to all sound in it. */
 const soundLog = () => run('adb', 'shell', 'dumpsys', 'audio');
 const pauses = () => (soundLog().match(/^.*player piid.*paused/gm) ?? []).length;
+/** The recordings of the app that are on. */
+const recordings = () => [...soundLog().matchAll(/^\s*session:(\d+).*com\.clinic/gm)].map((one) => one[1]);
 const late = [];
 /** How long it takes, in ms, from now on. */
 async function soon(what, ok) {
@@ -32,7 +34,7 @@ const phone = {
     picture: (to) => run('xcrun', 'simctl', 'io', 'booted', 'screenshot', to),
     lives: () => run('xcrun', 'simctl', 'spawn', 'booted', 'launchctl', 'list').includes('UIKitApplication:org.reactjs'),
     interrupts: (clear) => clear(),
-    hungUp() {},
+    hangsUp: (end) => end(),
   },
   android: {
     picture: (to) => writeFileSync(to, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1e8 })),
@@ -43,7 +45,13 @@ const phone = {
       clear();
       await soon('the agent is silent after an interruption', () => pauses() > before);
     },
-    hungUp: () => soon('the microphone is off after the call', () => !/^\s*session:.*com\.clinic/m.test(soundLog())),
+    async hangsUp(end) {
+      const before = recordings();
+      if (!before.length) throw new Error('The phone does not say that the microphone is on.');
+      end();
+      // The next call may have begun by then, with a recording of its own.
+      await soon('the microphone is off after the call', () => !recordings().some((one) => before.includes(one)));
+    },
   },
 }[process.argv[2]];
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -116,9 +124,8 @@ async function converse(line, last) {
   if (lost) throw new Error('The app is gone.');
   // It ends in the middle of an answer.
   for (let part = 0; part < 4; part++) for (const one of voice()) says(one);
-  says({ event: 'session_end' });
+  await phone.hangsUp(() => says({ event: 'session_end' }));
   for (let i = 0; i < 100 && !lost; i++) await wait(50);
-  await phone.hungUp();
   if (!all('stop').length) throw new Error('The app did not hang up.');
 }
 
