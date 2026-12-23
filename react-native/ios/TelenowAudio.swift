@@ -61,14 +61,14 @@ class TelenowAudio: RCTEventEmitter {
     sendEvent(withName: "TelenowAudioError", body: why)
   }
 
+  /// `index.ts` has brought the voice to the rate of `startPlayback`.
   @objc(playPcm:rate:)
   func playPcm(_ b64: String, rate: NSNumber) {
     guard let data = Data(base64Encoded: b64) else { return }
     // iPhones, like the wire, have the low byte first.
     var samples = [Int16](repeating: 0, count: data.count / 2)
     _ = samples.withUnsafeMutableBytes { data.copyBytes(to: $0) }
-    let voice = resample(samples, from: rate.doubleValue, to: playRate)
-    if isOn { sound.say(voice) } else { waiting.append(voice) }
+    if isOn { sound.say(samples) } else { waiting.append(samples) }
   }
 
   /// The user interrupts.
@@ -85,20 +85,5 @@ class TelenowAudio: RCTEventEmitter {
     isOn = false
     waiting = []
     sound.stop()
-  }
-
-  private func resample(_ samples: [Int16], from: Double, to: Double) -> [Int16] {
-    guard from > 0, from != to, !samples.isEmpty else { return samples }
-    let step = from / to, last = samples.count - 1
-    let count = max(1, Int(Double(samples.count) / step))
-    var voice = [Int16](repeating: 0, count: count)
-    for i in 0..<count {
-      let place = Double(i) * step
-      let first = min(Int(place), last)
-      let one = Double(samples[first]), next = Double(samples[min(first + 1, last)])
-      let between = min(1, place - Double(first))
-      voice[i] = Int16(one + (next - one) * between)
-    }
-    return voice
   }
 }

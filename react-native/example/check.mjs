@@ -12,8 +12,9 @@ const { Server: WebSocketServer } = createRequire(`${process.cwd()}/`)('ws');
 const pictures = process.argv[2];
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
-/** A tone of one second, in pieces, as the voice comes from the server. */
+/** A second of the lowest quality, then a tone of one second, in pieces, as the voice comes from the server. */
 function* voice() {
+  for (let piece = 0; piece < 50; piece++) yield { event: 'media', format: 'mulaw', sampleRate: 8000, data: Buffer.alloc(160, piece % 2 ? 0xa0 : 0xff).toString('base64') };
   for (let piece = 0; piece < 50; piece++) {
     const data = Buffer.alloc(960);
     for (let i = 0; i < 480; i++) data.writeInt16LE(Math.round(8000 * Math.sin((2 * Math.PI * 440 * (piece * 480 + i)) / 24000)), 2 * i);
@@ -28,7 +29,10 @@ async function converse(line, last) {
   line.on('close', () => { lost = true; });
   const all = (event) => heard.filter((one) => one.event === event);
   const page = () => all('page').at(-1)?.page ?? '';
-  const says = (message) => line.send(JSON.stringify(message));
+  const says = (message) => {
+    if (lost) throw new Error(`The app has hung up or is gone, before: ${message.event}`);
+    line.send(JSON.stringify(message));
+  };
   const until = async (what, ok) => {
     for (let i = 0; i < 400 && !ok(); i++) {
       if (lost) throw new Error(`The app is gone, before: ${what}`);

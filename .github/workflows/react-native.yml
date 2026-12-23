@@ -21,16 +21,13 @@ jobs:
       matrix:
         # They build a package's iPhone part in different ways.
         react-native: [latest, '0.79.7']
-        sound: [new]
-        include: [{ react-native: latest, sound: old }]
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - name: The sound as it was
-        if: matrix.sound == 'old'
+      - name: The phone begins to start
         run: |
-          git show 1fa80ad:react-native/ios/TelenowAudio.swift | awk '{ print } /^import Foundation$/ { print "import React" }' > react-native/ios/TelenowAudio.swift
-          rm react-native/ios/Sound.swift; head -8 react-native/ios/TelenowAudio.swift
+          phone=$(xcrun simctl list devices available | grep -oE 'iPhone [0-9]+ \([0-9A-F-]{36}\)' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          echo "phone=$phone" >> "$GITHUB_ENV"
+          xcrun simctl boot "$phone"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -60,12 +57,12 @@ jobs:
             grep -nE 'error:|BUILD FAILED|TelenowAudio' "$RUNNER_TEMP/build.txt" | cut -c1-400 | tail -60; exit 1; }
           grep -E 'Telenow.*warning:' "$RUNNER_TEMP/build.txt" | sort -u || true
       - name: Two calls on a simulator
+        timeout-minutes: 15
         run: |
           cd "$RUNNER_TEMP/Clinic"
           mkdir -p /tmp/shots
           app=$(find ios/build/Build/Products -name Clinic.app | head -1)
-          phone=$(xcrun simctl list devices available | grep -oE 'iPhone [0-9]+ \([0-9A-F-]{36}\)' | tail -1 | grep -oE '[0-9A-F-]{36}')
-          xcrun simctl boot "$phone" && xcrun simctl bootstatus "$phone" -b > /dev/null
+          xcrun simctl bootstatus "$phone" -b > /dev/null
           xcrun simctl install "$phone" "$app"
           xcrun simctl privacy "$phone" grant microphone org.reactjs.native.example.Clinic
           node "$GITHUB_WORKSPACE/react-native/example/check.mjs" /tmp/shots &
@@ -76,11 +73,12 @@ jobs:
       - name: Why the app stopped
         if: failure()
         run: |
+          sleep 10
           for one in ~/Library/Logs/DiagnosticReports/*Clinic*; do
-            [ -e "$one" ] && head -c 6000 "$one"
+            if [ -e "$one" ]; then head -c 6000 "$one"; fi
           done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: what-the-user-sees-${{ matrix.react-native }}-${{ matrix.sound }}
+          name: what-the-user-sees-${{ matrix.react-native }}
           path: /tmp/shots

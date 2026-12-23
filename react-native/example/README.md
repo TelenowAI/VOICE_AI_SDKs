@@ -2,7 +2,7 @@
 
 A small clinic app (`App.tsx`) and its backend (`start-call.mjs`). About 30 minutes for both phones.
 
-You need: a Mac with Xcode for the iPhone, Android Studio for the Android phone, Node 20, an agent, and an API key of yours.
+You need: a Mac with Xcode for the iPhone, Android Studio for the Android phone, Node 22, an agent, and an API key of yours.
 
 1. In the agent's **Publish** tab, turn on **Help in your mobile app** and save.
 2. Pack the SDK, unless your version is on npm already: in `react-native/` run `npm ci && npm run build && npm pack`.

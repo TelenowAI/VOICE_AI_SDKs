@@ -15,10 +15,15 @@ import {
   bytesToBase64,
   base64ToBytes,
   rmsDbfs,
+  resampleFloat32,
+  int16ToFloat32,
+  float32ToInt16,
   ReconnectingSocket,
 } from '@telenow/client';
 
 const Native = NativeModules.TelenowAudio;
+/** The phone's player keeps one rate for the whole call. */
+const PLAY_RATE = 24000;
 const emitter = new NativeEventEmitter(Native);
 
 // @livekit/react-native's WebRTC globals must be registered once before use.
@@ -262,7 +267,7 @@ export class TelenowCall {
     }
     const { sessionId, websocketUrl } = sess;
     if (!websocketUrl) throw new Error('TelenowCall: session missing websocketUrl');
-    await Native.startPlayback(24000);
+    await Native.startPlayback(PLAY_RATE);
 
     this.socket = new ReconnectingSocket({
       url: websocketUrl,
@@ -581,7 +586,8 @@ export class TelenowCall {
       // Track how long the queued agent audio will keep playing (halfDuplex gate).
       const durMs = (pcm.length / rate) * 1000;
       this.playUntil = Math.max(this.playUntil, Date.now()) + durMs;
-      Native.playPcm(bytesToBase64(int16ToLEBytes(pcm)), rate);
+      const voice = rate === PLAY_RATE ? pcm : float32ToInt16(resampleFloat32(int16ToFloat32(pcm), rate, PLAY_RATE));
+      Native.playPcm(bytesToBase64(int16ToLEBytes(voice)), PLAY_RATE);
     } else if (m.event === 'clear') {
       // Barge-in: drop queued agent audio immediately.
       this.clock = 0;

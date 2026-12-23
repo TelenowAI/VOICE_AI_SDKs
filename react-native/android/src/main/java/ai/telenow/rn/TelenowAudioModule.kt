@@ -110,6 +110,7 @@ class TelenowAudioModule(private val ctx: ReactApplicationContext) : ReactContex
     }
   }
 
+  // `index.ts` has brought the voice to the rate of `startPlayback`.
   @ReactMethod
   fun playPcm(b64: String, rate: Int) {
     val bytes = Base64.decode(b64, Base64.DEFAULT)

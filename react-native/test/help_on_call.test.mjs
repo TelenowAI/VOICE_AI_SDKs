@@ -6,9 +6,10 @@ import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 
 const nothing = async () => {};
+const played = [];
 mock.module('react-native', {
   namedExports: {
-    NativeModules: { TelenowAudio: { startPlayback: nothing, startCapture: nothing, stop() {}, playPcm() {}, setMuted() {}, clearPlayback() {} } },
+    NativeModules: { TelenowAudio: { startPlayback: nothing, startCapture: nothing, stop() {}, playPcm(data, rate) { played.push([Buffer.from(data, 'base64').length / 2, rate]); }, setMuted() {}, clearPlayback() {} } },
     NativeEventEmitter: class { addListener() { return { remove() {} }; } },
   },
 });
@@ -149,4 +150,14 @@ test('a long screen goes in parts of whole lines', () => {
   const parts = inParts(list);
   assert.ok(parts.length > 1 && parts.every((part) => part.length <= 3500));
   assert.equal(parts.join('\n'), list);
+});
+
+test('the voice reaches the phone at the one rate of its player, whatever the server sends', async () => {
+  const { ws } = await helped();
+  played.length = 0;
+  ws.emit({ event: 'media', format: 'pcm16', sampleRate: 24000, data: Buffer.alloc(960).toString('base64') });
+  ws.emit({ event: 'media', format: 'mulaw', sampleRate: 8000, data: Buffer.alloc(160, 0xff).toString('base64') });
+  ws.emit({ event: 'media', data: Buffer.alloc(160, 0xff).toString('base64') });
+  // 20 ms each.
+  assert.deepEqual(played, [[480, 24000], [480, 24000], [480, 24000]]);
 });
