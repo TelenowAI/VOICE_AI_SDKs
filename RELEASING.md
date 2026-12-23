@@ -12,10 +12,10 @@ yet.** Publishing is irreversible (a version can't be reused), so always
 | `@telenow/react` | npm | ✅ builds (publish **after** `@telenow/client`) |
 | `telenow` | PyPI | ✅ tests pass |
 | `telenow-audio-core` | crates.io | ✅ tests pass |
-| `@telenow/react-native` | npm | ✅ packaged (dist build + podspec + gradle autolink); smoke-test in a real RN app before tagging stable |
+| `@telenow/react-native` | npm | ✅ tests pass, and calls with sound on a simulated iPhone; try it on real phones first (`react-native/example`) |
 | `TelenowSDK` | SwiftPM | ✅ via git tag in its **own public repo** (Package.swift must be at the repo ROOT — see §8) · CocoaPods optional |
 | `ai.telenow:sdk` | Maven | ✅ builds + tests on a simulated phone; needs the publishing setup in §7, and a try on a real phone (`android/example`) |
-| `telenow` (Flutter) | pub.dev | ✅ tests pass; try it on real phones first (`flutter/example`) |
+| `telenow` (Flutter) | pub.dev | ✅ tests pass, and calls with sound on a simulated iPhone; try it on real phones first (`flutter/example`) |
 
 ## 1. One-time setup (accounts + ownership)
 | Registry | Need |

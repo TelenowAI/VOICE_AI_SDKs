@@ -3,7 +3,7 @@ description: Voice calls with a Telenow agent in your Flutter app, and its help 
 version: 0.2.0
 homepage: https://telenow.ai
 repository: https://github.com/TelenowAI/VOICE_AI_SDKs/tree/main/flutter
-documentation: https://telenow.ai/docs/sdk-mobile
+documentation: https://telenow.ai/docs/sdk-native
 environment:
   sdk: '>=3.4.0 <4.0.0'
   flutter: '>=3.22.0'

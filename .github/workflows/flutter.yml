@@ -15,7 +15,7 @@ jobs:
   iphone:
     # Intel: there are not always enough of the newer ones.
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -44,14 +44,14 @@ jobs:
           echo "phone=$phone" >> "$GITHUB_ENV"
           xcrun simctl boot "$phone" && xcrun simctl bootstatus "$phone" -b > /dev/null
       - name: Two calls, three times
-        timeout-minutes: 15
+        timeout-minutes: 25
         run: |
           cd flutter/example/build/ios/iphonesimulator
           app=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' Runner.app/Info.plist)
-          xcrun simctl install "$phone" Runner.app
-          xcrun simctl privacy "$phone" grant microphone "$app"
           for time in 1 2 3; do
             echo "== $time"
+            xcrun simctl install "$phone" Runner.app
+            xcrun simctl privacy "$phone" grant microphone "$app"
             xcrun simctl launch --console "$phone" "$app" > /tmp/said.txt 2>&1 &
             console=$!
             until=$((SECONDS + 150))
@@ -60,6 +60,7 @@ jobs:
             cat /tmp/said.txt
             grep -q 'All tests passed' /tmp/said.txt
             xcrun simctl terminate "$phone" "$app"
+            xcrun simctl uninstall "$phone" "$app"
           done
       - name: Why it did not work
         if: failure()
