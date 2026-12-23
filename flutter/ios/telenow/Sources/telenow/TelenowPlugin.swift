@@ -41,6 +41,8 @@ public class TelenowPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
             sound.muted = call.arguments as? Bool ?? false
         case "stop":
             sound.stop()
+        case "thisApp":
+            return result(thisApp)
         default:
             return result(FlutterMethodNotImplemented)
         }

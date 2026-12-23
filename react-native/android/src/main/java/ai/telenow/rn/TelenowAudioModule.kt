@@ -12,6 +12,9 @@ class TelenowAudioModule(private val app: ReactApplicationContext) : ReactContex
 
   override fun getName() = "TelenowAudio"
 
+  /** `thisApp` of `src/index.ts`. */
+  override fun getConstants(): Map<String, Any> = thisApp(app)?.let { mapOf("app" to it) } ?: emptyMap()
+
   /** The app is loaded anew. */
   override fun invalidate() {
     sound.stop()

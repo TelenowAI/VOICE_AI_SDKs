@@ -54,6 +54,9 @@ the agent may do: highlight, scroll, fill in, select, press, open a screen.
 `init_web_call(agent_id, app_help=True)`). With a client token, pass `appHelp = true` to `TelenowCallOptions` instead. It
 does not work with a `publicSlug`: anyone can start such a call.
 
+The agent's owner sees which apps have connected. With a client token the SDK says by itself which app this is. When your
+backend starts the call, send it `TelenowCall.thisApp(context)` from the app, and pass that on as `app` beside `appHelp`.
+
 **3. Tell it of your app.** With Compose, once beside the content of your app:
 
 ```kotlin

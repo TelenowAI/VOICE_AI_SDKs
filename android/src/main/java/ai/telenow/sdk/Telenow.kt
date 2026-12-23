@@ -42,7 +42,7 @@ data class TelenowCallOptions(
     /**
      * The app has an `AgentHelp`, and the agent may help on its screens: as far as its owner allows it, in the agent's Publish
      * settings under "Help in your mobile app". For a call this SDK starts with a `token`; when your backend starts it, it says
-     * so there (`appHelp: true`). Never on a public link (`publicSlug`).
+     * so there (`appHelp: true`, and `app` with [TelenowCall.thisApp]). Never on a public link (`publicSlug`).
      */
     val appHelp: Boolean = false,
 )
@@ -127,10 +127,26 @@ class TelenowCall internal constructor(
     private val options: TelenowCallOptions,
     private val sound: Sound?,
     private val main: Executor,
+    private val app: Map<String, String>? = null,
     connect: ((String, Ear) -> Line)?,
 ) {
     constructor(context: Context, options: TelenowCallOptions) :
-        this(options, Sound(context.applicationContext), Handler(Looper.getMainLooper()).let { main -> Executor { main.post(it) } }, null)
+        this(
+            options,
+            Sound(context.applicationContext),
+            Handler(Looper.getMainLooper()).let { main -> Executor { main.post(it) } },
+            if (options.appHelp) thisApp(context) else null,
+            null,
+        )
+
+    companion object {
+        /**
+         * Which app this is, as its owner sees it among the agent's connected apps: for `app` when your own backend starts
+         * the call. One that this SDK starts with `appHelp` says it by itself.
+         */
+        @JvmStatic
+        fun thisApp(context: Context): Map<String, String>? = ai.telenow.sdk.thisApp(context)
+    }
 
     var onState: ((CallState) -> Unit)? = null
     var onTranscript: ((role: String, text: String) -> Unit)? = null
@@ -260,7 +276,7 @@ class TelenowCall internal constructor(
             request.url("$base/api/public/widget/${options.publicSlug}/session")
         } else if (options.token != null) {
             request.url("$base/api/sessions/init-web-call").header("Authorization", "Bearer ${options.token}")
-            if (options.appHelp) body.put("appHelp", true)
+            if (options.appHelp) body.put("appHelp", true).putOpt("app", app?.let { JSONObject(it) })
         } else {
             throw TelenowException(TelenowException.Reason.NO_CREDENTIALS, "Give the call a sessionId and a websocketUrl, a token or a publicSlug.")
         }

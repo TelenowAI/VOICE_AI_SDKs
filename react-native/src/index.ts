@@ -22,6 +22,21 @@ import {
 } from '@telenow/client';
 
 const Native = NativeModules.TelenowAudio;
+
+/** Which app this is, as its owner sees it among the agent's connected apps. */
+export interface ThisApp {
+  platform: 'ios' | 'android';
+  /** The bundle id on iOS, the application id on Android. */
+  id: string;
+  name?: string;
+  version?: string;
+}
+
+/**
+ * For `app` when your own backend starts the call; one that this SDK starts with `appHelp` says it by itself. Undefined
+ * where the app was built with an older native part of this package: nothing but the list of connected apps needs it.
+ */
+export const thisApp = (): ThisApp | undefined => Native?.app;
 /** The phone's player keeps one rate for the whole call. */
 const PLAY_RATE = 24000;
 const emitter = new NativeEventEmitter(Native);
@@ -183,7 +198,8 @@ export interface TelenowCallOptions {
   /**
    * The app has `<AgentHelp>` (`@telenow/react-native/help`), and the agent may help on its screens: as far as its
    * owner allows it, in the agent's Publish settings under "Help in your mobile app". For a call this SDK starts with
-   * a `token`; when your backend starts it, it says so there (`appHelp: true`). Never on a public link (`publicSlug`).
+   * a `token`; when your backend starts it, it says so there (`appHelp: true`, and `app` with {@link thisApp}). Never on
+   * a public link (`publicSlug`).
    */
   appHelp?: boolean;
   uplinkEncoding?: 'pcm16' | 'mulaw';
@@ -563,7 +579,7 @@ export class TelenowCall {
     const res = await fetch(url, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ variables: this.opts.variables ?? {}, ...(this.opts.appHelp && !this.opts.publicSlug ? { appHelp: true } : {}) }),
+      body: JSON.stringify({ variables: this.opts.variables ?? {}, ...(this.opts.appHelp && !this.opts.publicSlug ? { appHelp: true, app: thisApp() } : {}) }),
     });
     const j = await res.json();
     if (!j.success) throw new Error(j.error ?? 'session init failed');

@@ -92,6 +92,11 @@ class TestClientRequests(unittest.TestCase):
             self.tn.init_web_call("a1", app_help=True)
         body = json.loads(u.call_args[0][0].data.decode("utf-8"))
         self.assertEqual(body, {"agentId": "a1", "appHelp": True})
+        app = {"platform": "ios", "id": "com.lotusclinic.app", "name": "Lotus Clinic", "version": "2.4.0"}
+        with mock.patch("urllib.request.urlopen", return_value=_response({})) as u:
+            self.tn.init_web_call("a1", app_help=True, app=app)
+        body = json.loads(u.call_args[0][0].data.decode("utf-8"))
+        self.assertEqual(body, {"agentId": "a1", "appHelp": True, "app": app}, "and which one")
 
     def test_create_manual_call(self):
         payload = {

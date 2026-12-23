@@ -22,6 +22,8 @@ jobs:
         run: |
           cmp swift/Sources/TelenowSDK/Sound.swift flutter/ios/telenow/Sources/telenow/Sound.swift
           cmp swift/Sources/TelenowSDK/Sound.swift react-native/ios/Sound.swift
+          cmp swift/Sources/TelenowSDK/ThisApp.swift flutter/ios/telenow/Sources/telenow/ThisApp.swift
+          cmp swift/Sources/TelenowSDK/ThisApp.swift react-native/ios/ThisApp.swift
       - name: The parts that need no phone
         run: cd swift && swift test
       # Three times: what depends on timing does not show every time.

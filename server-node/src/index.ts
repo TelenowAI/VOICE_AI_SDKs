@@ -205,6 +205,18 @@ export interface InitWebCallRequest {
    * "Help in your mobile app" in its Publish settings.
    */
   appHelp?: boolean;
+  /**
+   * With `appHelp`: which app that is, so that it shows among the agent's connected apps. The app
+   * knows it (`thisApp()` of `@telenow/react-native`) and sends it to your backend with its request.
+   * It never changes or refuses the call.
+   */
+  app?: {
+    platform: 'ios' | 'android';
+    /** The bundle id on iOS, the application id on Android. */
+    id: string;
+    name?: string;
+    version?: string;
+  };
 }
 
 export interface ChatSendRequest {
@@ -372,6 +384,7 @@ export class Telenow {
         userId: r.userId,
         firstResponse: r.firstResponse,
         appHelp: r.appHelp,
+        app: r.app,
       }),
     /**
      * Place a **manual / softphone telephony call** (no AI in the loop). Telenow

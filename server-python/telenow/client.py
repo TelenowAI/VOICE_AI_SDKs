@@ -192,6 +192,7 @@ class Telenow:
         user_id: Optional[str] = None,
         first_response: Optional[str] = None,
         app_help: bool = False,
+        app: Optional[Dict[str, str]] = None,
     ) -> Dict[str, Any]:
         """Init a browser/app voice session server-side (init-web-call).
 
@@ -212,6 +213,12 @@ class Telenow:
         agent the screen the user is on (``<AgentHelp>`` of
         ``@telenow/react-native/help``). What the agent may do there is set with
         "Help in your mobile app" in its Publish settings.
+
+        ``app``, with ``app_help``: which app that is, so that it shows among the
+        agent's connected apps: ``{"platform": "ios" or "android", "id", "name",
+        "version"}``. The app knows it (``thisApp()`` of ``@telenow/react-native``;
+        the other phone SDKs have the same) and sends it to your backend with its
+        request. It never changes or refuses the call.
         """
         body: Dict[str, Any] = {"agentId": agent_id}
         if variables is not None:
@@ -224,6 +231,8 @@ class Telenow:
             body["firstResponse"] = first_response
         if app_help:
             body["appHelp"] = True
+        if app is not None:
+            body["app"] = app
         return self._request("POST", "/api/sessions/init-web-call", body)
 
     def send_context(

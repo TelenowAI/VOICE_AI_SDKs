@@ -16,7 +16,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.net.ServerSocket
 import java.util.concurrent.Callable
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
@@ -129,6 +131,31 @@ class CallTest {
         far.start()
         until("the second error") { why.size == 2 }
         assertEquals(TelenowException.Reason.NO_SESSION, why[1].reason)
+    }
+
+    /** What the server is asked when a call begins. It answers with nothing that can be used. */
+    private fun asked(options: (String) -> TelenowCallOptions, app: Map<String, String>?): JSONObject = ServerSocket(0).use { server ->
+        server.soTimeout = 5000
+        TelenowCall(options("http://127.0.0.1:${server.localPort}"), null, main, app) { _, ear -> FakeLine(ear) }.start()
+        server.accept().use { visitor ->
+            val said = visitor.getInputStream().bufferedReader()
+            val length = generateSequence { said.readLine() }.takeWhile { it.isNotEmpty() }
+                .first { it.startsWith("content-length:", ignoreCase = true) }.substringAfter(':').trim().toInt()
+            generateSequence { said.readLine() }.takeWhile { it.isNotEmpty() }.count()
+            val body = String(CharArray(length) { said.read().toChar() })
+            visitor.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}".toByteArray())
+            JSONObject(body)
+        }
+    }
+
+    /** ★ A call the SDK starts says that the app has the help, and which app it is, never on a public link. */
+    @Test fun whichApp() {
+        val app = TelenowCall.thisApp(RuntimeEnvironment.getApplication())!!
+        assertEquals(listOf("android", RuntimeEnvironment.getApplication().packageName), listOf(app["platform"], app["id"]))
+        same("""{"variables":{},"appHelp":true,"app":${JSONObject(app)}}""", asked({ TelenowCallOptions(token = "t", baseUrl = it, appHelp = true) }, app))
+        same("""{"variables":{},"appHelp":true}""", asked({ TelenowCallOptions(token = "t", baseUrl = it, appHelp = true) }, null))
+        same("""{"variables":{}}""", asked({ TelenowCallOptions(token = "t", baseUrl = it) }, app))
+        same("""{"variables":{}}""", asked({ TelenowCallOptions(publicSlug = "clinic", baseUrl = it, appHelp = true) }, app))
     }
 
     /** Hung up before it began: no line, and no error. */

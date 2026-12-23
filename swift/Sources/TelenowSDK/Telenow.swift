@@ -28,7 +28,7 @@ public struct TelenowCallOptions {
     public var voiceProcessing: Bool
     /// The app has an `AgentHelp`, and the agent may help on its screens: as far as its owner allows it, in the agent's Publish
     /// settings under "Help in your mobile app". For a call this SDK starts with a `token`; when your backend starts it, it says
-    /// so there (`appHelp: true`). Never on a public link (`publicSlug`).
+    /// so there (`appHelp: true`, and `app` with `TelenowCall.thisApp`). Never on a public link (`publicSlug`).
     public var appHelp: Bool
     public init(
         token: String? = nil,
@@ -138,6 +138,10 @@ private let playRate = 24_000
 
 /// One call. Its methods may be called from any thread; `onState` and `onTranscript` are called on the main one.
 public final class TelenowCall {
+    /// Which app this is, as its owner sees it among the agent's connected apps: for `app` when your own backend starts the
+    /// call. One that this SDK starts with `appHelp` says it by itself.
+    public static var thisApp: [String: String]? { TelenowSDK.thisApp }
+
     public var onState: ((CallState) -> Void)?
     public var onTranscript: ((_ role: String, _ text: String) -> Void)?
 
@@ -316,7 +320,10 @@ public final class TelenowCall {
             path = "/api/public/widget/\(slug)/session"
         } else if options.token != nil {
             path = "/api/sessions/init-web-call"
-            if options.appHelp { body["appHelp"] = true }
+            if options.appHelp {
+                body["appHelp"] = true
+                body["app"] = TelenowCall.thisApp
+            }
         } else {
             throw TelenowError.missingCredentials
         }

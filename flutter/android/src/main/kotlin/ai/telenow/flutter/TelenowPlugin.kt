@@ -2,6 +2,7 @@
 package ai.telenow.flutter
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
@@ -22,6 +23,7 @@ class TelenowPlugin :
   private var audio: MethodChannel? = null
   private var mic: EventChannel? = null
   private var sound: Sound? = null
+  private var app: Context? = null
   private var heard: EventChannel.EventSink? = null
   private var activity: ActivityPluginBinding? = null
 
@@ -33,6 +35,7 @@ class TelenowPlugin :
 
   override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
     sound = Sound(binding.applicationContext)
+    app = binding.applicationContext
     audio = MethodChannel(binding.binaryMessenger, "ai.telenow.sdk/audio").also { it.setMethodCallHandler(this) }
     mic = EventChannel(binding.binaryMessenger, "ai.telenow.sdk/mic").also { it.setStreamHandler(this) }
   }
@@ -96,6 +99,7 @@ class TelenowPlugin :
         "clearPlayback" -> sound.hush()
         "setMuted" -> sound.muted = call.arguments == true
         "stop" -> sound.stop()
+        "thisApp" -> return result.success(app?.let(::thisApp))
         else -> return result.notImplemented()
       }
       result.success(null)

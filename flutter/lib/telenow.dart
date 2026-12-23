@@ -48,7 +48,8 @@ class TelenowCallOptions {
 
   /// The app has an `AgentHelp` (`package:telenow/help.dart`), and the agent may help on its screens: as far as its owner
   /// allows it, in the agent's Publish settings under "Help in your mobile app". For a call this SDK starts with a
-  /// [token]; when your backend starts it, it says so there (`appHelp: true`). Never on a public link ([publicSlug]).
+  /// [token]; when your backend starts it, it says so there (`appHelp: true`, and `app` with [Telenow.thisApp]). Never on
+  /// a public link ([publicSlug]).
   final bool appHelp;
 
   const TelenowCallOptions({
@@ -150,6 +151,17 @@ class Telenow implements HelpedCall {
 
   Future<void> setMuted(bool muted) => _audio.invokeMethod('setMuted', muted);
 
+  /// Which app this is, as its owner sees it among the agent's connected apps: for `app` when your own backend starts the
+  /// call. One that this package starts with `appHelp` says it by itself. Null where the phone does not say it: nothing
+  /// but the list of connected apps needs it.
+  static Future<Map<String, Object?>?> thisApp() async {
+    try {
+      return await _audio.invokeMapMethod<String, Object?>('thisApp');
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> sendText(String text) async {
     _ws?.add(jsonEncode({'event': 'text', 'text': text, 'chat': true}));
   }
@@ -192,6 +204,8 @@ class Telenow implements HelpedCall {
     final base = options.baseUrl.endsWith('/')
         ? options.baseUrl.substring(0, options.baseUrl.length - 1)
         : options.baseUrl;
+    final appHelp = options.appHelp && options.publicSlug == null;
+    final app = appHelp ? await thisApp() : null;
     final client = HttpClient();
     final uri = options.publicSlug != null
         ? Uri.parse('$base/api/public/widget/${options.publicSlug}/session')
@@ -203,7 +217,8 @@ class Telenow implements HelpedCall {
     }
     req.add(utf8.encode(jsonEncode({
       'variables': options.variables ?? {},
-      if (options.appHelp && options.publicSlug == null) 'appHelp': true,
+      if (appHelp) 'appHelp': true,
+      if (app != null) 'app': app,
     })));
     final resp = await req.close();
     final body = await resp.transform(utf8.decoder).join();

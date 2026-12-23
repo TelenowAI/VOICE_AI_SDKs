@@ -7,9 +7,10 @@ import assert from 'node:assert/strict';
 
 const nothing = async () => {};
 const played = [], fromPhone = {};
+const native = { startPlayback: nothing, startCapture: nothing, stop() {}, playPcm(data, rate) { played.push([Buffer.from(data, 'base64').length / 2, rate]); }, setMuted() {}, clearPlayback() {} };
 mock.module('react-native', {
   namedExports: {
-    NativeModules: { TelenowAudio: { startPlayback: nothing, startCapture: nothing, stop() {}, playPcm(data, rate) { played.push([Buffer.from(data, 'base64').length / 2, rate]); }, setMuted() {}, clearPlayback() {} } },
+    NativeModules: { TelenowAudio: native },
     NativeEventEmitter: class { addListener(event, then) { fromPhone[event] = then; return { remove() {} }; } },
   },
 });
@@ -27,7 +28,7 @@ class FakeWebSocket {
 }
 globalThis.WebSocket = FakeWebSocket;
 
-const { TelenowCall } = await import('../dist/index.js');
+const { TelenowCall, thisApp } = await import('../dist/index.js');
 const { HelpOnCall, inParts } = await import('../dist/help/onCall.js');
 const { Screen } = await import('../dist/help/screen.js');
 
@@ -134,15 +135,21 @@ test('one that comes when the call is already on; taken off, it is silent', asyn
   assert.deepEqual(heard, ['listens', 'page_may', 'ended']);
 });
 
-test('★ a call the SDK starts says that the app has the help, never on a public link', async () => {
+test('★ a call the SDK starts says that the app has the help, and which app it is, never on a public link', async () => {
   const asked = [];
   globalThis.fetch = async (url, { body }) => { asked.push([url, JSON.parse(body)]); return { json: async () => ({ success: true, data: { sessionId: 's', websocketUrl: 'wss://x' } }) }; };
-  for (const more of [{ token: 't', appHelp: true }, { token: 't' }, { publicSlug: 'me', appHelp: true }]) {
-    const call = new TelenowCall({ baseUrl: 'https://api.test', ...more });
-    await call.start();
-    call.stop();
+  const app = { platform: 'ios', id: 'com.lotusclinic.app', name: 'Lotus Clinic', version: '2.4.0' };
+  // The native part first as it was before it knew the app, then as it is now.
+  for (native.app of [undefined, app]) {
+    asked.length = 0;
+    for (const more of [{ token: 't', appHelp: true }, { token: 't' }, { publicSlug: 'me', appHelp: true }]) {
+      const call = new TelenowCall({ baseUrl: 'https://api.test', ...more });
+      await call.start();
+      call.stop();
+    }
+    assert.deepEqual(asked.map(([, body]) => body), [{ variables: {}, appHelp: true, ...(native.app ? { app } : {}) }, { variables: {} }, { variables: {} }]);
+    assert.deepEqual(thisApp(), native.app);
   }
-  assert.deepEqual(asked.map(([, body]) => body), [{ variables: {}, appHelp: true }, { variables: {} }, { variables: {} }]);
 });
 
 test('a long screen goes in parts of whole lines', () => {

@@ -27,6 +27,8 @@ jobs:
         run: |
           cmp swift/Sources/TelenowSDK/Sound.swift flutter/ios/telenow/Sources/telenow/Sound.swift
           cmp swift/Sources/TelenowSDK/Sound.swift react-native/ios/Sound.swift
+          cmp swift/Sources/TelenowSDK/ThisApp.swift flutter/ios/telenow/Sources/telenow/ThisApp.swift
+          cmp swift/Sources/TelenowSDK/ThisApp.swift react-native/ios/ThisApp.swift
       - uses: actions/setup-node@v4
         with:
           node-version: 22

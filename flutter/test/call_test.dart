@@ -106,14 +106,26 @@ void main() {
     await until(() => states.last == CallState.ended);
   });
 
-  test('★ a call the SDK starts says that the app has the help, never on a public link', () async {
+  test('★ a call the SDK starts says that the app has the help, and which app it is, never on a public link', () async {
+    const app = {'platform': 'ios', 'id': 'com.lotusclinic.app', 'name': 'Lotus Clinic', 'version': '2.4.0'};
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('ai.telenow.sdk/audio'), (call) async => call.method == 'thisApp' ? app : null);
     final own = await call(TelenowCallOptions(baseUrl: server.base, token: 't', appHelp: true));
-    expect([server.asked!['path'], server.asked!['appHelp']], ['/api/sessions/init-web-call', true]);
+    expect([server.asked!['path'], server.asked!['appHelp'], server.asked!['app']], ['/api/sessions/init-web-call', true, app]);
     await own.stop();
     states.clear();
     final public = await call(TelenowCallOptions(baseUrl: server.base, publicSlug: 'clinic', appHelp: true));
-    expect([server.asked!['path'], server.asked!.containsKey('appHelp')], ['/api/public/widget/clinic/session', false]);
+    expect([server.asked!['path'], server.asked!.containsKey('appHelp'), server.asked!.containsKey('app')], ['/api/public/widget/clinic/session', false, false]);
     await public.stop();
+  });
+
+  test('★ a phone that does not say which app it is has its call all the same', () async {
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('ai.telenow.sdk/audio'), (call) async {
+      if (call.method == 'thisApp') throw MissingPluginException();
+      return null;
+    });
+    final own = await call(TelenowCallOptions(baseUrl: server.base, token: 't', appHelp: true));
+    expect([server.asked!['appHelp'], server.asked!.containsKey('app')], [true, false]);
+    await own.stop();
   });
 
   test('no microphone: the app hears it, and nothing is left on', () async {
