@@ -52,7 +52,13 @@ class Agent {
   }
 }
 
-void main() {
+// The result goes to the plain output as well: a simulator's log, where Flutter prints, loses lines when the Mac is busy.
+void main() => runZoned(_tests, zoneSpecification: ZoneSpecification(print: (_, parent, zone, line) {
+      stdout.writeln(line);
+      parent.print(zone, line);
+    }));
+
+void _tests() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('two calls with sound, and the help on the screen', (t) async {
@@ -73,10 +79,12 @@ void main() {
     }
 
     await t.pumpWidget(const Clinic());
+    debugPrint('the app is there');
     for (var call = 1; call <= 2; call++) {
       await until('the button', () => t.any(find.text('Talk to us')));
       await t.tap(find.text('Talk to us'));
       await until('the start', () => agent.calls == call && agent.all('start').isNotEmpty);
+      debugPrint('call $call begins');
       agent.says({'event': 'connected'});
       await until('what the app can do', () => agent.all('page_can').isNotEmpty);
       agent.says({'event': 'page_may', 'may': ['show', 'scroll', 'fill', 'select', 'click', 'open']});

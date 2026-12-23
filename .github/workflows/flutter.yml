@@ -23,11 +23,6 @@ jobs:
         with: [cocoapods, swift-package-manager]
     steps:
       - uses: actions/checkout@v4
-      - name: The phone begins to start
-        run: |
-          phone=$(xcrun simctl list devices available | grep -oE 'iPhone [0-9]+ \([0-9A-F-]{36}\)' | tail -1 | grep -oE '[0-9A-F-]{36}')
-          echo "phone=$phone" >> "$GITHUB_ENV"
-          xcrun simctl boot "$phone"
       - name: Flutter
         run: |
           git clone -q --depth 1 -b stable https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
@@ -42,28 +37,36 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Add :NSMicrophoneUsageDescription string To talk with the clinic.' ios/Runner/Info.plist
           # The app with its test in it.
           flutter build ios --simulator --debug --target integration_test/call_test.dart
-      - name: Two calls on a simulator
+      - name: A phone
         timeout-minutes: 15
+        run: |
+          phone=$(xcrun simctl list devices available | grep -oE 'iPhone [0-9]+ \([0-9A-F-]{36}\)' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          echo "phone=$phone" >> "$GITHUB_ENV"
+          xcrun simctl boot "$phone" && xcrun simctl bootstatus "$phone" -b > /dev/null
+      - name: Two calls
+        timeout-minutes: 10
         run: |
           cd flutter/example/build/ios/iphonesimulator
           app=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' Runner.app/Info.plist)
-          xcrun simctl bootstatus "$phone" -b > /dev/null
           xcrun simctl install "$phone" Runner.app
           xcrun simctl privacy "$phone" grant microphone "$app"
-          said="$RUNNER_TEMP/said.txt"
-          xcrun simctl spawn "$phone" log stream --style compact --predicate 'processImagePath ENDSWITH "Runner"' > "$said" &
-          sleep 3
-          xcrun simctl launch "$phone" "$app"
-          for second in $(seq 1 240); do
-            sleep 1
-            grep -qE 'All tests passed|Some tests failed' "$said" && break
-            xcrun simctl spawn "$phone" launchctl list | grep -q "$app" || { echo 'The app is gone.'; break; }
-          done
-          grep -E 'flutter: ' "$said" | sed 's/.*flutter: //' || tail -40 "$said"
-          grep -q 'All tests passed' "$said"
-      - name: Why the app stopped
+          xcrun simctl launch --console "$phone" "$app" > /tmp/said.txt 2>&1 &
+          console=$!
+          until=$((SECONDS + 300))
+          while [ $SECONDS -lt $until ] && kill -0 $console 2> /dev/null && ! grep -qE 'All tests passed|Some tests failed' /tmp/said.txt; do sleep 1; done
+          pid=$(grep -oE "^$app: [0-9]+" /tmp/said.txt | grep -oE '[0-9]+$') || true
+          echo "pid=$pid" >> "$GITHUB_ENV"
+          cat /tmp/said.txt
+          kill -0 $console 2> /dev/null || echo 'The app is gone.'
+          grep -q 'All tests passed' /tmp/said.txt
+      - name: Why it did not work
         if: failure()
         run: |
+          if kill -0 "$pid" 2> /dev/null; then
+            xcrun simctl io "$phone" screenshot /tmp/screen.png && sips -Z 360 -s format jpeg -s formatOptions 50 /tmp/screen.png --out /tmp/screen.jpg > /dev/null
+            echo "picture screen $(base64 -i /tmp/screen.jpg | tr -d '\n')"
+            sample "$pid" 2 -file /tmp/sample.txt > /dev/null && head -120 /tmp/sample.txt
+          fi
           sleep 10
           for one in ~/Library/Logs/DiagnosticReports/*Runner*; do
             if [ -e "$one" ]; then head -c 6000 "$one"; fi
