@@ -23,6 +23,10 @@ jobs:
         react-native: [latest, '0.79.7']
     steps:
       - uses: actions/checkout@v4
+      - name: The three packages have the same sound
+        run: |
+          cmp swift/Sources/TelenowSDK/Sound.swift flutter/ios/telenow/Sources/telenow/Sound.swift
+          cmp swift/Sources/TelenowSDK/Sound.swift react-native/ios/Sound.swift
       - uses: actions/setup-node@v4
         with:
           node-version: 22

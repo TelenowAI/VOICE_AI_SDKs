@@ -1,5 +1,5 @@
 // The microphone and the loudspeaker of one call. It moves samples (16 bit, one channel) and knows neither the server nor
-// who made it. The same file is in the Swift SDK and in the Flutter package. It may be called from any thread.
+// who made it. The same file is in the packages for Swift, Flutter and React Native. It may be called from any thread.
 #if os(iOS)
 import AVFoundation
 import Foundation

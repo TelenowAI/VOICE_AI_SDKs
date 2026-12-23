@@ -23,6 +23,10 @@ jobs:
         with: [cocoapods, swift-package-manager]
     steps:
       - uses: actions/checkout@v4
+      - name: The three packages have the same sound
+        run: |
+          cmp swift/Sources/TelenowSDK/Sound.swift flutter/ios/telenow/Sources/telenow/Sound.swift
+          cmp swift/Sources/TelenowSDK/Sound.swift react-native/ios/Sound.swift
       - name: Flutter
         run: |
           git clone -q --depth 1 -b stable https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
