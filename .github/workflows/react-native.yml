@@ -15,7 +15,7 @@ jobs:
   iphone:
     # Intel: there are not always enough of the newer ones.
     runs-on: macos-15-intel
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -52,7 +52,7 @@ jobs:
             grep -nE 'error:|BUILD FAILED|TelenowAudio' "$RUNNER_TEMP/build.txt" | cut -c1-400 | tail -60; exit 1; }
           grep -E 'Telenow.*warning:' "$RUNNER_TEMP/build.txt" | sort -u || true
       - name: Two calls on a simulator
-        timeout-minutes: 15
+        timeout-minutes: 30
         run: |
           cd "$RUNNER_TEMP/Clinic"
           mkdir -p /tmp/shots

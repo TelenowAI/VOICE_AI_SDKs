@@ -105,6 +105,7 @@ void _tests() {
       agent.speaks();
       await t.pump(const Duration(milliseconds: 1200));
       debugPrint('call $call: ${agent.all('media').length} pieces from the microphone');
+      expect(agent.all('media'), isNotEmpty, reason: 'the microphone');
 
       expect(await asks({'do': 'open', 'page': 'Book a visit'}), '"Book a visit" is open.');
       await until('the form', () => agent.page.contains('"Full name"'));

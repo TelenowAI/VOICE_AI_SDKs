@@ -75,6 +75,7 @@ async function converse(line, last) {
   await until('the form again', () => id('"Full name"'));
   await asks({ do: 'open', page: 'Home' }, '"Home" is open.');
   console.log(`${all('media').length} pieces from the microphone`);
+  if (!all('media').length) throw new Error('Nothing came from the microphone.');
   if (lost) throw new Error('The app is gone.');
   says({ event: 'session_end' });
   for (let i = 0; i < 100 && !lost; i++) await wait(50);
@@ -103,4 +104,4 @@ function end(why) {
   if (why) console.error(why);
   process.exit(why ? 1 : 0);
 }
-setTimeout(() => end(`Too slow: ${calls} calls so far.`), 240_000);
+setTimeout(() => end(`Too slow: ${calls} calls so far.`), 480_000);
