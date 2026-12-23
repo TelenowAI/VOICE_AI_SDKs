@@ -13,9 +13,6 @@ Pod::Spec.new do |s|
   s.source       = { :git => "https://github.com/TelenowAI/VOICE_AI_SDKs.git", :tag => "v#{package["version"]}" }
   s.source_files = "ios/**/*.{h,m,mm,swift}"
   s.swift_version = "5.0"
-  s.pod_target_xcconfig = {
-    "SWIFT_OBJC_BRIDGING_HEADER" => "$(PODS_TARGET_SRCROOT)/ios/TelenowAudio-Bridging-Header.h",
-    "DEFINES_MODULE" => "YES"
-  }
+  s.pod_target_xcconfig = { "DEFINES_MODULE" => "YES" }
   s.dependency "React-Core"
 end

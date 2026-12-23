@@ -16,8 +16,21 @@ jobs:
     # Intel: there are not always enough of the newer ones.
     runs-on: macos-15-intel
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # They build a package's iPhone part in different ways.
+        react-native: [latest, '0.79.7']
+        sound: [new]
+        include: [{ react-native: latest, sound: old }]
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: The sound as it was
+        if: matrix.sound == 'old'
+        run: |
+          git show 1fa80ad:react-native/ios/TelenowAudio.swift | awk '{ print } /^import Foundation$/ { print "import React" }' > react-native/ios/TelenowAudio.swift
+          rm react-native/ios/Sound.swift; head -8 react-native/ios/TelenowAudio.swift
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -26,7 +39,7 @@ jobs:
           (cd client-web && npm ci && npm run build)
           (cd react-native && npm ci && npm run build && npm pack --pack-destination "$RUNNER_TEMP")
           cd "$RUNNER_TEMP"
-          npx --yes @react-native-community/cli init Clinic --install-pods false --skip-git-init
+          npx --yes @react-native-community/cli init Clinic --version ${{ matrix.react-native }} --install-pods false --skip-git-init
           cd Clinic
           npm install @telenow/client "$RUNNER_TEMP"/telenow-react-native-*.tgz
           cp "$GITHUB_WORKSPACE/react-native/example/App.tsx" App.tsx
@@ -69,5 +82,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: what-the-user-sees
+          name: what-the-user-sees-${{ matrix.react-native }}-${{ matrix.sound }}
           path: /tmp/shots
